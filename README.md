@@ -2,6 +2,12 @@
 
 SmartChat AI is an Android conversation assistant built with Flutter. It reads conversation screenshots to suggest replies and helps users understand and respond to disagreements through **Moonchul**, its conflict analysis feature.
 
+## Who are you?
+
+- Kimjkyung : 김재경
+- yedam1234 : 박예담
+- tjwnddnjs, sdg09298 : 서중원
+
 ## What you can do
 
 - **Reply Suggestions.** Select a contact and attach a conversation screenshot. SmartChat AI considers the conversation, your relationship and notes about the contact, and your saved writing preferences. It returns three replies you can tap to copy. Add **Additional instructions** for the current request, for example, “Politely decline and suggest Friday.” A request can override your usual reply style.
