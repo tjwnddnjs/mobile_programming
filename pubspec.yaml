@@ -46,3 +46,8 @@ flutter:
           weight: 600
         - asset: assets/fonts/Poppins-Bold.ttf
           weight: 700
+
+# Local overlay patch limits native dragging to the visible title.
+dependency_overrides:
+  flutter_overlay_window:
+    path: packages/flutter_overlay_window

@@ -23,7 +23,8 @@ class FloatingOverlayWidget extends StatefulWidget {
   State<FloatingOverlayWidget> createState() => _FloatingOverlayWidgetState();
 }
 
-class _FloatingOverlayWidgetState extends State<FloatingOverlayWidget> with SingleTickerProviderStateMixin {
+class _FloatingOverlayWidgetState extends State<FloatingOverlayWidget>
+    with SingleTickerProviderStateMixin {
   Offset _position = const Offset(20, 140);
   bool _isExpanded = false;
   bool _isProcessing = false;
@@ -37,18 +38,26 @@ class _FloatingOverlayWidgetState extends State<FloatingOverlayWidget> with Sing
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Choose a conversation image'),
+        actions: [
+          TextButton.icon(
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.arrow_back),
+              label: const Text('Back'))
+        ],
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: const Icon(Icons.screenshot), title: const Text('Capture screen'), onTap: () => Navigator.pop(context, 'capture')),
-          ListTile(leading: const Icon(Icons.photo_library), title: const Text('Attach image'), onTap: () => Navigator.pop(context, 'gallery')),
+          ListTile(
+              leading: const Icon(Icons.screenshot),
+              title: const Text('Capture screen'),
+              onTap: () => Navigator.pop(context, 'capture')),
+          ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Attach image'),
+              onTap: () => Navigator.pop(context, 'gallery')),
         ]),
       ),
     );
     if (source == null || !mounted) return;
     var target = context.read<ContactProvider>().activeTarget;
-    if (target == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Select a contact first.')));
-      return;
-    }
     setState(() => _isProcessing = true);
     try {
       final String? image;
@@ -59,20 +68,32 @@ class _FloatingOverlayWidgetState extends State<FloatingOverlayWidget> with Sing
       }
       if (image == null || !mounted) return;
       final instructions = await showReplyPreview(
-        context, contacts: context.read<ContactProvider>().contacts, initialTarget: target, onTargetChanged: (c) => target = c, images: [image], isCapture: source == 'capture',
+        context,
+        contacts: context.read<ContactProvider>().contacts,
+        initialTarget: target,
+        onTargetChanged: (c) => target = c,
+        images: [image],
+        isCapture: source == 'capture',
       );
       if (instructions == null || !mounted) return;
       final recommendations = await _openRouterService.getChatRecommendations(
         base64Screenshot: image,
-        targetContact: target!,
+        targetContact: target,
         user: context.read<AuthProvider>().currentUser,
         additionalInstructions: instructions,
       );
       if (!mounted) return;
-      await showDialog(context: context, builder: (_) => RecommendationDialog(targetName: target!.name, recommendations: recommendations));
+      await showDialog(
+          context: context,
+          builder: (_) => RecommendationDialog(
+              targetName: target?.name ?? 'this conversation',
+              recommendations: recommendations));
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error is StateError ? error.message : 'Could not open the image.')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(error is StateError
+                ? error.message
+                : 'Could not open the image.')));
       }
     } finally {
       if (mounted) setState(() => _isProcessing = false);
@@ -90,8 +111,9 @@ class _FloatingOverlayWidgetState extends State<FloatingOverlayWidget> with Sing
         contacts: context.read<ContactProvider>().contacts,
         targetContact: target,
         openRouterService: _openRouterService,
-        judgmentStyle: context.read<AuthProvider>().currentUser?.judgmentStyle ??
-            JudgmentStyle.balanced,
+        judgmentStyle:
+            context.read<AuthProvider>().currentUser?.judgmentStyle ??
+                JudgmentStyle.balanced,
       ),
     );
   }
@@ -127,10 +149,15 @@ class _FloatingOverlayWidgetState extends State<FloatingOverlayWidget> with Sing
               color: const Color(0xFF3F51B5),
               borderRadius: BorderRadius.circular(_isExpanded ? 20 : 32),
               boxShadow: const [
-                BoxShadow(color: Colors.black38, blurRadius: 12, offset: Offset(0, 4)),
+                BoxShadow(
+                    color: Colors.black38,
+                    blurRadius: 12,
+                    offset: Offset(0, 4)),
               ],
             ),
-            child: _isExpanded ? _buildExpandedMenu(activeTarget?.name) : _buildFloatingIcon(),
+            child: _isExpanded
+                ? _buildExpandedMenu(activeTarget?.name)
+                : _buildFloatingIcon(),
           ),
         ),
       ),
@@ -153,14 +180,17 @@ class _FloatingOverlayWidgetState extends State<FloatingOverlayWidget> with Sing
               const SizedBox(
                 width: 40,
                 height: 40,
-                child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white),
+                child: CircularProgressIndicator(
+                    strokeWidth: 3, color: Colors.white),
               )
             else
-              const Icon(Icons.smart_toy_rounded, color: Colors.white, size: 32),
+              const Icon(Icons.smart_toy_rounded,
+                  color: Colors.white, size: 32),
             const Positioned(
               right: 8,
               top: 8,
-              child: CircleAvatar(radius: 4, backgroundColor: Colors.greenAccent),
+              child:
+                  CircleAvatar(radius: 4, backgroundColor: Colors.greenAccent),
             ),
           ],
         ),
@@ -184,7 +214,10 @@ class _FloatingOverlayWidgetState extends State<FloatingOverlayWidget> with Sing
                 const SizedBox(width: 6),
                 Text(
                   targetName != null ? 'Target: $targetName' : 'SmartChat AI',
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13),
                 ),
               ],
             ),
@@ -204,11 +237,13 @@ class _FloatingOverlayWidgetState extends State<FloatingOverlayWidget> with Sing
             backgroundColor: Colors.white,
             foregroundColor: const Color(0xFF3F51B5),
             padding: const EdgeInsets.symmetric(vertical: 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           ),
           onPressed: _handleAnalyzeAndRecommend,
           icon: const Icon(Icons.auto_awesome, size: 18),
-          label: const Text('Reply Suggestions', style: TextStyle(fontWeight: FontWeight.bold)),
+          label: const Text('Reply Suggestions',
+              style: TextStyle(fontWeight: FontWeight.bold)),
         ),
         const SizedBox(height: 8),
 
@@ -218,11 +253,13 @@ class _FloatingOverlayWidgetState extends State<FloatingOverlayWidget> with Sing
             backgroundColor: const Color(0xFFFF5252),
             foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(vertical: 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           ),
           onPressed: _handleMoonchul,
           icon: const Icon(Icons.balance, size: 18),
-          label: const Text('Moonchul', style: TextStyle(fontWeight: FontWeight.bold)),
+          label: const Text('Referee',
+              style: TextStyle(fontWeight: FontWeight.bold)),
         ),
         const SizedBox(height: 8),
 
@@ -232,7 +269,8 @@ class _FloatingOverlayWidgetState extends State<FloatingOverlayWidget> with Sing
             foregroundColor: Colors.white70,
             side: const BorderSide(color: Colors.white30),
             padding: const EdgeInsets.symmetric(vertical: 8),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           ),
           onPressed: _handleExit,
           icon: const Icon(Icons.arrow_back, size: 16),

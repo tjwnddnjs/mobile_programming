@@ -25,8 +25,10 @@ class AnalysisScreen extends StatefulWidget {
 
 class _AnalysisScreenState extends State<AnalysisScreen> {
   String? _selectedId;
-  ContactModel? _target(ContactProvider provider) =>
-      provider.contacts.where((c) => c.id == _selectedId).firstOrNull ?? provider.activeTarget;
+  bool _targetWasSelected = false;
+  ContactModel? _target(ContactProvider provider) => _targetWasSelected
+      ? provider.contacts.where((c) => c.id == _selectedId).firstOrNull
+      : provider.activeTarget;
   final _service = OpenRouterService();
   final _instructions = TextEditingController();
   List<String> _images = [];
@@ -36,6 +38,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     _instructions.dispose();
     super.dispose();
   }
+
   List<String>? _replies;
   String? _error;
   bool _validInstructions = true;
@@ -43,7 +46,10 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
   bool _showThinking = false;
 
   Future<void> _selectImages() async {
-    setState(() { _busy = true; _error = null; });
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       final images = await ScreenCaptureService.pickImagesAsBase64();
       if (!mounted) return;
@@ -53,7 +59,10 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
         setState(() => _error = 'Select up to 3 images at a time.');
         return;
       }
-      setState(() { _images = images; _replies = null; });
+      setState(() {
+        _images = images;
+        _replies = null;
+      });
     } on PlatformException catch (error) {
       debugPrint('Image selection failed: ${error.code}');
       if (mounted) {
@@ -63,8 +72,8 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     } on MissingPluginException {
       debugPrint('Image selection channel is unavailable.');
       if (mounted) {
-        setState(() => _error =
-            'Photo picker is unavailable. Close and reopen the app.');
+        setState(() =>
+            _error = 'Photo picker is unavailable. Close and reopen the app.');
       }
     } catch (_) {
       if (mounted) {
@@ -77,15 +86,17 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
 
   Future<void> _analyze() async {
     final target = _target(context.read<ContactProvider>());
-    if (target == null) {
-      setState(() => _error = 'Select a contact on the Home screen first.');
-      return;
-    }
     if (_images.isEmpty) return;
-    setState(() { _busy = true; _showThinking = true; _error = null; _replies = null; });
+    setState(() {
+      _busy = true;
+      _showThinking = true;
+      _error = null;
+      _replies = null;
+    });
     try {
       final replies = await _service.getChatRecommendations(
-        base64Images: _images, targetContact: target,
+        base64Images: _images,
+        targetContact: target,
         user: context.read<AuthProvider>().currentUser,
         additionalInstructions: _instructions.text,
       );
@@ -94,7 +105,11 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
         setState(() => _replies = replies);
       }
     } catch (error) {
-      if (mounted) setState(() => _error = error is StateError ? error.message : 'Analysis failed. Please try again.');
+      if (mounted) {
+        setState(() => _error = error is StateError
+            ? error.message
+            : 'Analysis failed. Please try again.');
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -114,11 +129,19 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
         padding: const EdgeInsets.all(20),
         children: [
           TikiPanel(
-            child: TargetSelector(pageLayout: true,
-              contacts: context.watch<ContactProvider>().contacts, selected: target,
-              onChanged: _busy ? null : (contact) {
-                setState(() { _selectedId = contact.id; _replies = null; });
-              },
+            child: TargetSelector(
+              pageLayout: true,
+              contacts: context.watch<ContactProvider>().contacts,
+              selected: target,
+              onChanged: _busy
+                  ? null
+                  : (contact) {
+                      setState(() {
+                        _targetWasSelected = true;
+                        _selectedId = contact?.id;
+                        _replies = null;
+                      });
+                    },
             ),
           ),
           const SizedBox(height: 12),
@@ -146,9 +169,9 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
             const SizedBox(height: 16),
             for (final image in _images)
               ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 300),
-              child: Image.memory(base64Decode(image), fit: BoxFit.contain),
-            ),
+                constraints: const BoxConstraints(maxHeight: 300),
+                child: Image.memory(base64Decode(image), fit: BoxFit.contain),
+              ),
             const SizedBox(height: 8),
             const Text(
               'OpenRouter receives the selected images, selected contact details, relevant profile details and preferences, and any additional instructions.',
@@ -156,15 +179,21 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
             ),
           ],
           const SizedBox(height: 16),
-          ReplyInstructionsField(onValidityChanged: (v) => setState(() => _validInstructions = v), controller: _instructions, enabled: !_busy),
+          ReplyInstructionsField(
+              onValidityChanged: (v) => setState(() => _validInstructions = v),
+              controller: _instructions,
+              enabled: !_busy),
           const SizedBox(height: 12),
           ElevatedButton.icon(
-            onPressed: _busy || !_validInstructions || _images.isEmpty ? null : _analyze,
+            onPressed: _busy || !_validInstructions || _images.isEmpty
+                ? null
+                : _analyze,
             icon: const Icon(Icons.auto_awesome),
             label: const Text('Get suggested replies'),
           ),
           if (_showThinking)
-            const ThinkingIndicator(label: 'Thinking of replies…', color: Tiki.blue)
+            const ThinkingIndicator(
+                label: 'Thinking of replies…', color: Tiki.blue)
           else if (_busy)
             const LinearProgressIndicator(),
           if (_error != null)
@@ -209,16 +238,18 @@ class _CopyBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      DecoratedBox(
-        decoration: BoxDecoration(color: Tiki.lilac, borderRadius: Tiki.radius),
-        child: Padding(
-          padding: EdgeInsets.all(5),
-          child: Icon(Icons.copy_outlined, size: 18),
-        ),
-      ),
-      Text('Copy', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
-    ],
-  );
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          DecoratedBox(
+            decoration:
+                BoxDecoration(color: Tiki.lilac, borderRadius: Tiki.radius),
+            child: Padding(
+              padding: EdgeInsets.all(5),
+              child: Icon(Icons.copy_outlined, size: 18),
+            ),
+          ),
+          Text('Copy',
+              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+        ],
+      );
 }

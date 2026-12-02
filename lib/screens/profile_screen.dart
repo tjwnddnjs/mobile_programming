@@ -23,19 +23,36 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  static const _maxPhoneDigits = 11;
-  static const _maxPhoneLength = 32;
-  static final _phoneDigit = RegExp(r'[0-9]');
-  static final _phoneFormat =
-      RegExp(r'^\+?(?:[0-9]+[ -]?)?(?:\([0-9]+\)[ -]?)?[0-9]+(?:[ -][0-9]+)*$');
+  static String _formatPhone(String text) {
+    final digits = text.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length <= 3) return digits;
+    if (digits.length <= 7) {
+      return '${digits.substring(0, 3)}-${digits.substring(3)}';
+    }
+    return '${digits.substring(0, 3)}-${digits.substring(3, 7)}-${digits.substring(7)}';
+  }
 
-  static final _phoneLengthFormatter =
+  static final _phoneFormatter =
       TextInputFormatter.withFunction((oldValue, newValue) {
-    final text = newValue.text;
-    final tooLong = text.length > _maxPhoneLength ||
-        _phoneDigit.allMatches(text).length > _maxPhoneDigits;
-    if (tooLong && text.length >= oldValue.text.length) return oldValue;
-    return newValue;
+    final digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length > 11) return oldValue;
+    final formatted = _formatPhone(digits);
+    final cursor =
+        newValue.selection.extentOffset.clamp(0, newValue.text.length);
+    final digitsBeforeCursor = newValue.text
+        .substring(0, cursor)
+        .replaceAll(RegExp(r'[^0-9]'), '')
+        .length;
+    var offset = 0;
+    var seen = 0;
+    while (offset < formatted.length && seen < digitsBeforeCursor) {
+      if (formatted[offset] != '-') seen++;
+      offset++;
+    }
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: offset),
+    );
   });
 
   void _showEditProfileDialog() {
@@ -44,9 +61,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (user == null) return;
 
     var name = user.name;
-    var phone = user.phone;
+    var phone = _formatPhone(user.phone);
     var age = user.age;
-    var gender = user.gender;
+    var gender = switch (user.gender.toLowerCase()) {
+      'male' || '남' || '남자' => 'Male',
+      'female' || '녀' || '여' || '여자' => 'Female',
+      _ => '',
+    };
     var occupation = user.occupation;
     var bio = user.bio;
     var replyTone = user.replyTone;
@@ -67,6 +88,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               TextFormField(
                 inputFormatters: InputRule.words.forField(context),
                 initialValue: name,
+                maxLength: 20,
+                maxLengthEnforcement: MaxLengthEnforcement.enforced,
                 enabled: !saving,
                 decoration: const InputDecoration(labelText: 'Name'),
                 onChanged: (value) => name = value,
@@ -74,7 +97,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               TextFormField(
                 inputFormatters: [
                   ...InputRule.phone.forField(context),
-                  _phoneLengthFormatter,
+                  _phoneFormatter,
                 ],
                 initialValue: phone,
                 enabled: !saving,
@@ -82,42 +105,62 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 decoration: const InputDecoration(
                   labelText: 'Phone number',
                   hintText: '010-1234-5678',
-                  helperText: '7 to 11 digits, including country code if used',
+                  helperText: '11 digits (010-1234-5678)',
                 ),
                 onChanged: (value) => phone = value,
               ),
               TextFormField(
-                inputFormatters: InputRule.age.forField(context),
+                inputFormatters: [
+                  ...InputRule.age.forField(context),
+                  TextInputFormatter.withFunction((oldValue, newValue) {
+                    if (newValue.text.isEmpty) return newValue;
+                    final value = int.tryParse(newValue.text);
+                    return value != null && value <= 200 ? newValue : oldValue;
+                  }),
+                ],
                 initialValue: age,
                 enabled: !saving,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(labelText: 'Age (optional)'),
                 onChanged: (value) => age = value,
               ),
-              TextFormField(
-                inputFormatters: InputRule.words.forField(context),
-                initialValue: gender,
-                enabled: !saving,
-                decoration: const InputDecoration(labelText: 'Gender (optional)'),
-                onChanged: (value) => gender = value,
+              DropdownButtonFormField<String>(
+                initialValue: gender.isEmpty ? null : gender,
+                decoration: const InputDecoration(labelText: 'Gender'),
+                items: const [
+                  DropdownMenuItem(value: 'Male', child: Text('Male')),
+                  DropdownMenuItem(value: 'Female', child: Text('Female')),
+                ],
+                onChanged: saving
+                    ? null
+                    : (value) {
+                        if (value != null) gender = value;
+                      },
               ),
               TextFormField(
                 inputFormatters: InputRule.words.forField(context),
                 initialValue: occupation,
+                maxLength: 30,
+                maxLengthEnforcement: MaxLengthEnforcement.enforced,
                 enabled: !saving,
-                decoration: const InputDecoration(labelText: 'Occupation (optional)'),
+                decoration:
+                    const InputDecoration(labelText: 'Occupation (optional)'),
                 onChanged: (value) => occupation = value,
               ),
               TextFormField(
                 inputFormatters: InputRule.words.forField(context),
                 initialValue: bio,
+                maxLength: 300,
+                maxLengthEnforcement: MaxLengthEnforcement.enforced,
                 enabled: !saving,
                 maxLines: 3,
-                decoration: const InputDecoration(labelText: 'About me (optional)'),
+                decoration:
+                    const InputDecoration(labelText: 'About me (optional)'),
                 onChanged: (value) => bio = value,
               ),
               const SizedBox(height: 20),
-              Text('AI preferences', style: Theme.of(ctx).textTheme.titleMedium),
+              Text('AI preferences',
+                  style: Theme.of(ctx).textTheme.titleMedium),
               TextFormField(
                 inputFormatters: InputRule.words.forField(context),
                 initialValue: replyTone,
@@ -133,85 +176,112 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Use emojis in suggested replies'),
                 value: useEmojis,
-                onChanged: saving ? null : (value) => setDialogState(() => useEmojis = value),
+                onChanged: saving
+                    ? null
+                    : (value) => setDialogState(() => useEmojis = value),
               ),
               DropdownButtonFormField<JudgmentStyle>(
                 initialValue: judgmentStyle,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Moonchul analysis style'),
+                decoration:
+                    const InputDecoration(labelText: 'Referee analysis style'),
                 items: [
                   for (final style in JudgmentStyle.values)
                     DropdownMenuItem(value: style, child: Text(style.label)),
                 ],
-                onChanged: saving ? null : (value) {
-                  if (value != null) setDialogState(() => judgmentStyle = value);
-                },
+                onChanged: saving
+                    ? null
+                    : (value) {
+                        if (value != null) {
+                          setDialogState(() => judgmentStyle = value);
+                        }
+                      },
               ),
               const SizedBox(height: 8),
-              Align(alignment: Alignment.centerLeft, child: Text(judgmentStyle.description)),
+              Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(judgmentStyle.description)),
             ],
           ),
           actions: [
             if (error != null)
-              Text(error!, style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+              Text(error!,
+                  style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
             TextButton(
               onPressed: saving ? null : () => Navigator.pop(ctx),
               child: const Text('Cancel'),
             ),
             ElevatedButton(
-              onPressed: saving ? null : () async {
-                final ageNumber = int.tryParse(age.trim());
-                if (name.trim().isEmpty) {
-                  setDialogState(() => error = 'Enter your name.');
-                  return;
-                }
-                final phoneNumber = phone.trim();
-                if (phoneNumber.isNotEmpty && phoneNumber != user.phone.trim()) {
-                  final digits = _phoneDigit.allMatches(phoneNumber).length;
-                  if (digits < 7 ||
-                      digits > _maxPhoneDigits ||
-                      phoneNumber.length > _maxPhoneLength ||
-                      !_phoneFormat.hasMatch(phoneNumber)) {
-                    setDialogState(() => error =
-                        'Enter a valid phone number with 7 to 11 digits.');
-                    return;
-                  }
-                }
-                if (age.trim().isNotEmpty && (ageNumber == null || ageNumber < 1 || ageNumber > 120)) {
-                  setDialogState(() => error = 'Enter an age between 1 and 120.');
-                  return;
-                }
-                setDialogState(() {
-                  saving = true;
-                  error = null;
-                });
-                try {
-                  await auth.updateProfile(
-                    name: name.trim(),
-                    phone: phoneNumber,
-                    age: age.trim(),
-                    gender: gender.trim(),
-                    occupation: occupation.trim(),
-                    bio: bio.trim(),
-                    replyTone: replyTone.trim(),
-                    useEmojis: useEmojis,
-                    judgmentStyle: judgmentStyle,
-                  );
-                } catch (_) {
-                  if (ctx.mounted) {
-                    setDialogState(() {
-                      saving = false;
-                      error = 'Could not save your profile. Please try again.';
-                    });
-                  }
-                  return;
-                }
-                if (!mounted || !ctx.mounted || ModalRoute.of(ctx)?.isCurrent != true) return;
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Profile saved.')),
-                );
-              },
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final ageNumber = int.tryParse(age.trim());
+                      if (name.trim().isEmpty) {
+                        setDialogState(() => error = 'Enter your name.');
+                        return;
+                      }
+                      if (name.characters.length > 20 ||
+                          occupation.characters.length > 30 ||
+                          bio.characters.length > 300) {
+                        setDialogState(() => error =
+                            'Check the character limits for your profile.');
+                        return;
+                      }
+                      final phoneNumber = phone.trim();
+                      if (!RegExp(r'^[0-9]{3}-[0-9]{4}-[0-9]{4}$')
+                          .hasMatch(phoneNumber)) {
+                        setDialogState(
+                            () => error = 'Enter an 11-digit phone number.');
+                        return;
+                      }
+                      if (gender != 'Male' && gender != 'Female') {
+                        setDialogState(() => error = 'Select your gender.');
+                        return;
+                      }
+                      if (age.trim().isNotEmpty &&
+                          (ageNumber == null ||
+                              ageNumber < 1 ||
+                              ageNumber > 200)) {
+                        setDialogState(
+                            () => error = 'Enter an age between 1 and 200.');
+                        return;
+                      }
+                      setDialogState(() {
+                        saving = true;
+                        error = null;
+                      });
+                      try {
+                        await auth.updateProfile(
+                          name: name.trim(),
+                          phone: phoneNumber,
+                          age: age.trim(),
+                          gender: gender.trim(),
+                          occupation: occupation.trim(),
+                          bio: bio.trim(),
+                          replyTone: replyTone.trim(),
+                          useEmojis: useEmojis,
+                          judgmentStyle: judgmentStyle,
+                        );
+                      } catch (_) {
+                        if (ctx.mounted) {
+                          setDialogState(() {
+                            saving = false;
+                            error =
+                                'Could not save your profile. Please try again.';
+                          });
+                        }
+                        return;
+                      }
+                      if (!mounted ||
+                          !ctx.mounted ||
+                          ModalRoute.of(ctx)?.isCurrent != true) {
+                        return;
+                      }
+                      Navigator.pop(ctx);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Profile saved.')),
+                      );
+                    },
               child: Text(saving ? 'Saving…' : 'Save'),
             ),
           ],
@@ -237,9 +307,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           style: TextStyle(height: 1.4),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.redAccent,
+                foregroundColor: Colors.white),
             onPressed: () async {
               Navigator.pop(ctx);
               try {
@@ -254,7 +327,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 return;
               }
               if (!mounted) return;
-              Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+              Navigator.pushNamedAndRemoveUntil(
+                  context, '/login', (route) => false);
             },
             child: const Text('Confirm deletion'),
           ),
@@ -320,7 +394,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       const Divider(height: 1),
                       ListTile(
-                        title: const Text('Moonchul analysis style'),
+                        title: const Text('Referee analysis style'),
                         subtitle: Text(user.judgmentStyle.label),
                       ),
                     ],

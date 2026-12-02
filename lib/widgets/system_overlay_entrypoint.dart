@@ -1,3 +1,4 @@
+import 'overlay_drag_handle.dart';
 // lib/widgets/system_overlay_entrypoint.dart
 import 'package:flutter/material.dart';
 
@@ -37,12 +38,14 @@ class SystemOverlayFloatingUI extends StatefulWidget {
   const SystemOverlayFloatingUI({super.key});
 
   @override
-  State<SystemOverlayFloatingUI> createState() => _SystemOverlayFloatingUIState();
+  State<SystemOverlayFloatingUI> createState() =>
+      _SystemOverlayFloatingUIState();
 }
 
 class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
   bool _isExpanded = false;
   bool _busy = false;
+  bool _returnToMenu = false;
   String _stage = 'Preparing images';
   int _elapsed = 0;
   Timer? _timer;
@@ -62,15 +65,18 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
           if (map is! Map) return;
           if (map['action'] == 'start') {
             Navigator.of(context).popUntil((route) => route.isFirst);
-            final target = Map<String, dynamic>.from(map['target'] as Map);
+            final target = map['target'];
             setState(() {
               _isExpanded = false;
-              _targetContact = ContactModel.fromMap(target);
+              _targetContact = target is Map
+                  ? ContactModel.fromMap(Map<String, dynamic>.from(target))
+                  : null;
             });
             return;
           }
           setState(() {
-            _targetContact = ContactModel.fromMap(Map<String, dynamic>.from(map));
+            _targetContact =
+                ContactModel.fromMap(Map<String, dynamic>.from(map));
           });
         } catch (_) {}
       }
@@ -81,7 +87,12 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
   /// 창 크기 복원도 작업이 끝난 뒤에만 수행하여 중복 호출 간 충돌을 막습니다.
   Future<void> _handleAnalyze() async {
     if (_busy) return;
-    setState(() { _busy = true; _stage = 'Preparing images'; _elapsed = 0; });
+    setState(() {
+      _busy = true;
+      _returnToMenu = false;
+      _stage = 'Preparing images';
+      _elapsed = 0;
+    });
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _elapsed++);
     });
@@ -91,9 +102,15 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
       _timer?.cancel();
       try {
         await FlutterOverlayWindow.updateFlag(OverlayFlag.defaultFlag);
-        await FlutterOverlayWindow.resizeOverlay(76, 76, true);
+        await FlutterOverlayWindow.resizeOverlay(
+            _returnToMenu ? 260 : 76, _returnToMenu ? 270 : 76, true);
       } finally {
-        if (mounted) setState(() { _busy = false; _isExpanded = false; });
+        if (mounted) {
+          setState(() {
+            _busy = false;
+            _isExpanded = _returnToMenu;
+          });
+        }
       }
     }
   }
@@ -106,85 +123,140 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
   }
 
   Future<void> _runAnalyze() async {
-    setState(() => _isExpanded = false);
-    await FlutterOverlayWindow.resizeOverlay(340, 520, false);
-    if (!mounted) return;
-    final source = await showDialog<String>(
-      context: context,
-      barrierColor: Colors.transparent,
-      builder: (context) => AlertDialog(
-        title: const Text('Choose a conversation image'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: const Icon(Icons.screenshot), title: const Text('Capture screen'), onTap: () => Navigator.pop(context, 'capture')),
-          ListTile(leading: const Icon(Icons.photo_library), title: const Text('Attach images (up to 3)'), onTap: () => Navigator.pop(context, 'gallery')),
-        ]),
-      ),
-    );
-    if (source == null || !mounted) {
-      await FlutterOverlayWindow.resizeOverlay(76, 76, true);
-      return;
-    }
-    await FlutterOverlayWindow.resizeOverlay(1, 1, false);
-    try {
-      final List<String> images;
-      if (source == 'capture') {
-        final image = await ScreenCaptureService.captureScreenAsBase64();
-        images = [if (image != null) image];
-      } else {
-        images = await ScreenCaptureService.pickImagesAsBase64() ?? [];
-      }
-      if (images.isEmpty) return;
-      if (images.length > 3) throw StateError('Choose up to 3 images.');
+    while (mounted) {
+      setState(() => _isExpanded = false);
       await FlutterOverlayWindow.resizeOverlay(340, 520, false);
       if (!mounted) return;
-      await FlutterOverlayWindow.updateFlag(OverlayFlag.focusPointer);
-      if (!mounted) return;
-      final storage = StorageService();
-      final user = await storage.getCurrentUser(refresh: true);
-      final contacts = await storage.getContacts();
-      var selected = contacts.where((c) => c.id == _targetContact?.id).firstOrNull ?? contacts.where((c) => c.isAnalysisTarget).firstOrNull ?? contacts.firstOrNull;
-      if (!mounted) return;
-      final instructions = await showReplyPreview(
-        context, contacts: contacts, initialTarget: selected, onTargetChanged: (c) => selected = c, images: images, isCapture: source == 'capture',
-        barrierColor: Colors.transparent,
-      );
-      await FlutterOverlayWindow.updateFlag(OverlayFlag.defaultFlag);
-      if (instructions == null || !mounted) return;
-      setState(() { _stage = 'Analyzing the conversation'; _elapsed = 0; });
-      final target = selected ?? ContactModel(id: '1', name: 'Other person', relationship: 'Conversation partner');
-      final replies = await _openRouterService.getChatRecommendations(
-        base64Images: images,
-        targetContact: target,
-        user: user,
-        additionalInstructions: instructions,
-      );
-      if (!mounted) return;
-      setState(() => _stage = 'Analysis complete');
-      await showDialog<void>(
+      final source = await showDialog<String>(
         context: context,
         barrierColor: Colors.transparent,
-        builder: (_) => RecommendationDialog(
-          targetName: target.name,
-          recommendations: replies,
-          isSystemOverlay: true,
+        builder: (context) => AlertDialog(
+          title: const OverlayDragHandle(
+              child: Text('Choose a conversation image')),
+          actions: [
+            TextButton.icon(
+              onPressed: () => Navigator.pop(context, 'back'),
+              icon: const Icon(Icons.arrow_back),
+              label: const Text('Back'),
+            )
+          ],
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(
+                leading: const Icon(Icons.screenshot),
+                title: const Text('Capture screen'),
+                onTap: () => Navigator.pop(context, 'capture')),
+            ListTile(
+                leading: const Icon(Icons.photo_library),
+                title: const Text('Attach images (up to 3)'),
+                onTap: () => Navigator.pop(context, 'gallery')),
+          ]),
         ),
       );
-    } catch (error) {
-      if (!mounted) return;
-      await FlutterOverlayWindow.resizeOverlay(340, 520, false);
-      if (!mounted) return;
-      await showDialog(context: context, barrierColor: Colors.transparent, builder: (context) => AlertDialog(
-        title: const Text('Could not start analysis'),
-        content: Text(error is StateError ? error.message : error is PlatformException ? (error.message ?? 'Could not open the image.') : 'Screen capture or image selection is unavailable.'),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-      ));
+      if (source == 'back') {
+        _returnToMenu = true;
+        return;
+      }
+      if (source == null || !mounted) {
+        await FlutterOverlayWindow.resizeOverlay(76, 76, true);
+        return;
+      }
+      // Keep a small cancel control reachable while the gallery is open. Hide
+      // only for screen capture, where the bubble would appear in the screenshot.
+      await FlutterOverlayWindow.resizeOverlay(
+        source == 'capture' ? 1 : 76,
+        source == 'capture' ? 1 : 76,
+        source != 'capture',
+      );
+      try {
+        final List<String> images;
+        if (source == 'capture') {
+          final image = await ScreenCaptureService.captureScreenAsBase64();
+          images = [if (image != null) image];
+        } else {
+          images = await ScreenCaptureService.pickImagesAsBase64() ?? [];
+        }
+        if (images.isEmpty) return;
+        if (images.length > 3) throw StateError('Choose up to 3 images.');
+        await FlutterOverlayWindow.resizeOverlay(340, 520, false);
+        if (!mounted) return;
+        await FlutterOverlayWindow.updateFlag(OverlayFlag.focusPointer);
+        if (!mounted) return;
+        final storage = StorageService();
+        final user = await storage.getCurrentUser(refresh: true);
+        final contacts = await storage.getContacts();
+        var selected =
+            contacts.where((c) => c.id == _targetContact?.id).firstOrNull;
+        if (!mounted) return;
+        final instructions = await showReplyPreview(
+          context,
+          contacts: contacts,
+          initialTarget: selected,
+          onTargetChanged: (c) => selected = c,
+          images: images,
+          isCapture: source == 'capture',
+          barrierColor: Colors.transparent,
+          isSystemOverlay: true,
+        );
+        await FlutterOverlayWindow.updateFlag(OverlayFlag.defaultFlag);
+        if (!mounted) return;
+        if (instructions == null) continue;
+        setState(() {
+          _stage = 'Analyzing the conversation';
+          _elapsed = 0;
+        });
+        final target = selected;
+        final replies = await _openRouterService.getChatRecommendations(
+          base64Images: images,
+          targetContact: target,
+          user: user,
+          additionalInstructions: instructions,
+        );
+        if (!mounted) return;
+        setState(() => _stage = 'Analysis complete');
+        await showDialog<void>(
+          context: context,
+          barrierColor: Colors.transparent,
+          builder: (_) => RecommendationDialog(
+            targetName: target?.name ?? 'this conversation',
+            recommendations: replies,
+            isSystemOverlay: true,
+          ),
+        );
+      } catch (error) {
+        if (!mounted) return;
+        await FlutterOverlayWindow.resizeOverlay(340, 520, false);
+        if (!mounted) return;
+        await showDialog(
+            context: context,
+            barrierColor: Colors.transparent,
+            builder: (context) => AlertDialog(
+                  title: const OverlayDragHandle(
+                      child: Text('Could not start analysis')),
+                  content: Text(error is StateError
+                      ? error.message
+                      : error is PlatformException
+                          ? (error.message ?? 'Could not open the image.')
+                          : 'Screen capture or image selection is unavailable.'),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('OK'))
+                  ],
+                ));
+      }
+      return;
     }
   }
 
   // 2. 문철 실행 (과실 분석)
   Future<void> _handleMoonchul() async {
     if (_busy) return;
-    setState(() { _isExpanded = false; _busy = true; _stage = 'Opening Moonchul'; _elapsed = 0; });
+    setState(() {
+      _isExpanded = false;
+      _busy = true;
+      _stage = 'Opening Referee';
+      _elapsed = 0;
+    });
     try {
       final user = await StorageService().getCurrentUser(refresh: true);
       final contacts = await StorageService().getContacts();
@@ -196,7 +268,8 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
         barrierColor: Colors.transparent,
         builder: (ctx) => MoonchulDialog(
           contacts: contacts,
-          targetContact: contacts.where((c) => c.id == _targetContact?.id).firstOrNull ?? contacts.where((c) => c.isAnalysisTarget).firstOrNull ?? contacts.firstOrNull,
+          targetContact:
+              contacts.where((c) => c.id == _targetContact?.id).firstOrNull,
           openRouterService: _openRouterService,
           isSystemOverlay: true,
           judgmentStyle: user?.judgmentStyle ?? JudgmentStyle.balanced,
@@ -205,9 +278,14 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
     } finally {
       try {
         await FlutterOverlayWindow.updateFlag(OverlayFlag.defaultFlag);
-        await FlutterOverlayWindow.resizeOverlay(76, 76, true);
+        await FlutterOverlayWindow.resizeOverlay(260, 270, true);
       } finally {
-        if (mounted) setState(() => _busy = false);
+        if (mounted) {
+          setState(() {
+            _busy = false;
+            _isExpanded = true;
+          });
+        }
       }
     }
   }
@@ -227,8 +305,8 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
         child: _busy
             ? _buildProgress()
             : _isExpanded
-            ? _buildExpandedMenu()
-            : _buildFloatingIcon(),
+                ? _buildExpandedMenu()
+                : _buildFloatingIcon(),
       ),
     );
   }
@@ -238,10 +316,21 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < 120 || constraints.maxHeight < 100) {
-          return const SizedBox(
-            width: 40,
-            height: 40,
-            child: CircularProgressIndicator(),
+          return Tooltip(
+            message: 'Back',
+            child: GestureDetector(
+              onTap: _stage == 'Preparing images'
+                  ? ScreenCaptureService.cancelImageRequest
+                  : null,
+              child: const SizedBox(
+                width: 60,
+                height: 60,
+                child: Stack(alignment: Alignment.center, children: [
+                  CircularProgressIndicator(),
+                  Icon(Icons.arrow_back),
+                ]),
+              ),
+            ),
           );
         }
         return Container(
@@ -259,13 +348,15 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
               else
                 const CircularProgressIndicator(),
               const SizedBox(height: 16),
-              Text(
-                _stage,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              OverlayDragHandle(
+                  priority: 0,
+                  child: Text(
+                    _stage,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  )),
               const SizedBox(height: 8),
               Text('Elapsed: ${_elapsed}s'),
               if (_stage == 'Analyzing the conversation' && _elapsed >= 30)
@@ -287,7 +378,7 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
     return GestureDetector(
       onTap: () async {
         if (_busy) return;
-        await FlutterOverlayWindow.resizeOverlay(260, 270, false);
+        await FlutterOverlayWindow.resizeOverlay(260, 270, true);
         if (mounted) setState(() => _isExpanded = true);
       },
       child: Container(
@@ -363,7 +454,7 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
                 onPressed: _handleMoonchul,
                 icon: const Icon(Icons.balance, size: 16),
                 label: const Text(
-                  'Moonchul',
+                  'Referee',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
               ),

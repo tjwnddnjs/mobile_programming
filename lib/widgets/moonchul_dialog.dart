@@ -1,3 +1,4 @@
+import 'overlay_drag_handle.dart';
 import '../widgets/target_selector.dart';
 import 'reply_instructions_field.dart';
 import 'dart:convert';
@@ -38,7 +39,10 @@ class MoonchulDialog extends StatefulWidget {
 
 class _MoonchulDialogState extends State<MoonchulDialog> {
   String? _selectedId;
-  ContactModel? get _target => widget.contacts.where((c) => c.id == _selectedId).firstOrNull ?? widget.targetContact;
+  bool _targetWasSelected = false;
+  ContactModel? get _target => _targetWasSelected
+      ? widget.contacts.where((c) => c.id == _selectedId).firstOrNull
+      : widget.targetContact;
   bool _validContext = true;
   final _contextNote = TextEditingController();
   static const _maxImages = 5;
@@ -102,7 +106,8 @@ class _MoonchulDialogState extends State<MoonchulDialog> {
         }
       } catch (_) {
         if (mounted) {
-          setState(() => _error = 'Could not restore the floating window. Please reopen it.');
+          setState(() => _error =
+              'Could not restore the floating window. Please reopen it.');
         }
       }
       if (mounted) setState(() => _loading = false);
@@ -118,7 +123,8 @@ class _MoonchulDialogState extends State<MoonchulDialog> {
     });
     try {
       if (_mySide == 'I cannot tell') {
-        final result = await widget.openRouterService.analyzeAnonymousConversation(
+        final result =
+            await widget.openRouterService.analyzeAnonymousConversation(
           base64Images: _images,
           contextNote: _contextNote.text.trim(),
           judgmentStyle: widget.judgmentStyle,
@@ -127,12 +133,12 @@ class _MoonchulDialogState extends State<MoonchulDialog> {
         return;
       }
       final result = await widget.openRouterService.analyzeMoonchulFault(
-          base64Images: _images,
-          targetContact: _target,
-          mySide: _mySide,
-          contextNote: _contextNote.text.trim(),
-          judgmentStyle: widget.judgmentStyle,
-        );
+        base64Images: _images,
+        targetContact: _target,
+        mySide: _mySide,
+        contextNote: _contextNote.text.trim(),
+        judgmentStyle: widget.judgmentStyle,
+      );
       if (mounted) setState(() => _result = result);
     } catch (e) {
       if (mounted) {
@@ -193,16 +199,20 @@ class _MoonchulDialogState extends State<MoonchulDialog> {
               children: [
                 const Icon(Icons.balance, color: Tiki.ink),
                 const SizedBox(width: 8),
-                const Expanded(
-                  child: Text(
-                    'Moonchul: Conflict Analysis',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                Expanded(
+                  child: OverlayDragHandle(
+                    enabled: widget.isSystemOverlay,
+                    child: const Text(
+                      'Referee: Conflict Analysis',
+                      style:
+                          TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    ),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Close',
+                TextButton.icon(
                   onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(Icons.arrow_back, size: 18),
+                  label: const Text('Back'),
                 ),
               ],
             ),
@@ -215,7 +225,16 @@ class _MoonchulDialogState extends State<MoonchulDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (result == null && anonymousResult == null) ...[
-                  TargetSelector(pageLayout: widget.isPage, contacts: widget.contacts, selected: _target, onChanged: _loading ? null : (c) => setState(() => _selectedId = c.id)), 
+                  TargetSelector(
+                      pageLayout: widget.isPage,
+                      contacts: widget.contacts,
+                      selected: _target,
+                      onChanged: _loading
+                          ? null
+                          : (c) => setState(() {
+                                _targetWasSelected = true;
+                                _selectedId = c?.id;
+                              })),
                   const Text(
                     'See who said what, what caused the conflict, and how you could respond.',
                   ),
@@ -236,9 +255,7 @@ class _MoonchulDialogState extends State<MoonchulDialog> {
                           : _pickImages,
                       icon: const Icon(Icons.photo_library_outlined),
                       label: Text(
-                        _images.isEmpty
-                            ? 'Choose images'
-                            : 'Add more images',
+                        _images.isEmpty ? 'Choose images' : 'Add more images',
                       ),
                     ),
                     if (_images.isNotEmpty)
@@ -330,7 +347,9 @@ class _MoonchulDialogState extends State<MoonchulDialog> {
                   const SizedBox(height: 12),
                   ElevatedButton(
                     style: Tiki.filled(Tiki.coral),
-                    onPressed: _loading || !_validContext || _images.isEmpty ? null : _analyze,
+                    onPressed: _loading || !_validContext || _images.isEmpty
+                        ? null
+                        : _analyze,
                     child: Text(
                       _loading
                           ? 'Analyzing the conversation…'
@@ -338,7 +357,8 @@ class _MoonchulDialogState extends State<MoonchulDialog> {
                     ),
                   ),
                   if (_showThinking)
-                    const ThinkingIndicator(label: 'Reading the conversation…', color: Tiki.coral)
+                    const ThinkingIndicator(
+                        label: 'Reading the conversation…', color: Tiki.coral)
                   else if (_loading)
                     const LinearProgressIndicator(),
                 ] else if (anonymousResult != null) ...[

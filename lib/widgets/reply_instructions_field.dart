@@ -1,3 +1,4 @@
+import 'overlay_drag_handle.dart';
 import '../widgets/target_selector.dart';
 import '../models/contact_model.dart';
 import 'dart:convert';
@@ -47,8 +48,7 @@ class _ReplyInstructionsFieldState extends State<ReplyInstructionsField> {
       maxLines: widget.isContext ? 4 : 3,
       textCapitalization: TextCapitalization.sentences,
       decoration: InputDecoration(
-        errorText:
-            _invalid ? InputRule.words.message : null,
+        errorText: _invalid ? InputRule.words.message : null,
         suffixIcon: _invalid
             ? IconButton(
                 tooltip: 'Keep accepted text',
@@ -74,8 +74,9 @@ Future<String?> showReplyPreview(
   required bool isCapture,
   required List<ContactModel> contacts,
   required ContactModel? initialTarget,
-  required ValueChanged<ContactModel> onTargetChanged,
+  required ValueChanged<ContactModel?> onTargetChanged,
   Color? barrierColor,
+  bool isSystemOverlay = false,
 }) {
   var selected = initialTarget;
   var instructions = '';
@@ -85,14 +86,24 @@ Future<String?> showReplyPreview(
     barrierColor: barrierColor,
     builder: (context) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
-              scrollable: true,
+              scrollable: false,
               insetPadding:
                   const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              title: Text(isCapture ? 'Captured screen' : 'Review images'),
-              content: Column(
+              title: OverlayDragHandle(
+                enabled: isSystemOverlay,
+                child: Text(isCapture ? 'Captured screen' : 'Review images'),
+              ),
+              content: SingleChildScrollView(
+                  child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  TargetSelector(contacts: contacts, selected: selected, onChanged: (c) { update(() => selected = c); onTargetChanged(c); }),
+                  TargetSelector(
+                      contacts: contacts,
+                      selected: selected,
+                      onChanged: (c) {
+                        update(() => selected = c);
+                        onTargetChanged(c);
+                      }),
                   for (final (index, image) in images.indexed) ...[
                     if (images.length > 1) Text('Image ${index + 1}'),
                     Image.memory(base64Decode(image),
@@ -107,11 +118,11 @@ Future<String?> showReplyPreview(
                     'relevant profile details and preferences, and any additional instructions.',
                   ),
                 ],
-              ),
+              )),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(context),
-                    child: const Text('Cancel')),
+                    child: const Text('Back')),
                 TextButton(
                   onPressed:
                       valid ? () => Navigator.pop(context, instructions) : null,

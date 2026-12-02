@@ -8,6 +8,9 @@ import android.os.Build
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.FlutterInjector
+import io.flutter.embedding.engine.FlutterEngineGroup
+import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.plugin.common.MethodChannel
 
@@ -36,14 +39,34 @@ class MainActivity : FlutterActivity() {
                     return@setMethodCallHandler
                 }
                 if (call.method != "prepare") { result.notImplemented(); return@setMethodCallHandler }
-                val overlay = FlutterEngineCache.getInstance().get("myCachedEngine")
-                if (overlay == null) result.error("overlay_unavailable", "Could not start the floating assistant.", null)
-                else {
+                // A stopped service leaves its Dart isolate cached, including pending
+                // picker dialogs and busy state. Each explicit start gets a clean UI.
+                try {
+                    val cache = FlutterEngineCache.getInstance()
+                    val previous = cache.get("myCachedEngine")
+                    cache.remove("myCachedEngine")
+                    previous?.destroy()
+                    val entrypoint = DartExecutor.DartEntrypoint(
+                        FlutterInjector.instance().flutterLoader().findAppBundlePath(),
+                        "overlayMain"
+                    )
+                    val overlay = FlutterEngineGroup(applicationContext)
+                        .createAndRunEngine(applicationContext, entrypoint)
+                    cache.put("myCachedEngine", overlay)
                     ImageBridge.register(overlay, applicationContext)
                     registerOverlayClipboard(overlay)
                     result.success(null)
+                } catch (e: Exception) {
+                    result.error("overlay_unavailable", e.message, null)
                 }
             }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Returning to the app means the external chooser was abandoned.
+        // Selected images already being decoded / captured are allowed to finish.
+        ImageBridge.cancelSelection()
     }
 
     private fun registerOverlayClipboard(engine: FlutterEngine) {

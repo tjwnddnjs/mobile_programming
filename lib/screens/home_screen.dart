@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // lib/screens/home_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -26,16 +28,24 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _isOverlayActive = false;
+  bool _changingOverlay = false;
+  bool _refreshingOverlay = false;
+  Timer? _overlayStateTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _refreshOverlayState();
+    _overlayStateTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _refreshOverlayState(),
+    );
   }
 
   @override
   void dispose() {
+    _overlayStateTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -46,26 +56,51 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _refreshOverlayState() async {
-    final active = await SystemOverlayService.isActive();
-    if (mounted) setState(() => _isOverlayActive = active);
+    if (_changingOverlay ||
+        _refreshingOverlay ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    _refreshingOverlay = true;
+    try {
+      final active = await SystemOverlayService.isActive();
+      if (mounted && !_changingOverlay) {
+        setState(() => _isOverlayActive = active);
+      }
+    } catch (_) {
+      // A failed status read is not evidence that the assistant stopped.
+    } finally {
+      _refreshingOverlay = false;
+    }
   }
 
   Future<void> _setOverlay(bool enabled) async {
-    if (!enabled) {
-      await SystemOverlayService.closeSystemOverlay();
-      if (mounted) setState(() => _isOverlayActive = false);
-      return;
-    }
+    if (_changingOverlay) return;
     final target = context.read<ContactProvider>().activeTarget;
-    if (target == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Select a contact first.')));
-      return;
-    }
+    setState(() => _changingOverlay = true);
     try {
-      final active = await SystemOverlayService.showSystemOverlay(target: target);
-      if (mounted) setState(() => _isOverlayActive = active);
+      if (enabled) {
+        final active =
+            await SystemOverlayService.showSystemOverlay(target: target);
+        if (mounted) setState(() => _isOverlayActive = active);
+      } else {
+        await SystemOverlayService.closeSystemOverlay();
+        if (mounted) setState(() => _isOverlayActive = false);
+      }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not start the floating assistant.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(
+          enabled
+              ? 'Could not start the floating assistant. Please try again.'
+              : 'Could not stop the floating assistant. Please try again.',
+        )));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _changingOverlay = false);
+        await _refreshOverlayState();
+      }
     }
   }
 
@@ -98,7 +133,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           label: 'Floating assistant',
                           child: Switch(
                             value: _isOverlayActive,
-                            onChanged: _setOverlay,
+                            onChanged: _changingOverlay ? null : _setOverlay,
                           ),
                         ),
                         const Text(
@@ -113,7 +148,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     const SizedBox(width: 12),
                     Container(width: 1.5, height: 43, color: Tiki.ink),
                     const SizedBox(width: 12),
-                    TikiBack(onPressed: () => SystemNavigator.pop()),
+                    TikiBack(
+                        label: 'Exit', onPressed: () => SystemNavigator.pop()),
                   ],
                 ),
                 const SizedBox(height: 17),
@@ -145,7 +181,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ),
                     );
                     final moonchul = _FeatureCard(
-                      title: 'Moonchul',
+                      title: 'Referee',
                       subtitle: 'Analyze a conflict',
                       color: Tiki.coral,
                       artwork: const _Sticker('moonchul'),
@@ -205,7 +241,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         const Divider(height: 1, color: Tiki.ink),
                         const _GuideRow(
                           icon: Icons.balance_outlined,
-                          title: 'Moonchul',
+                          title: 'Referee',
                           description:
                               'Understand a conflict and find a next step.',
                         ),

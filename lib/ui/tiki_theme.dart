@@ -167,14 +167,15 @@ class TikiPanel extends StatelessWidget {
 }
 
 class TikiBack extends StatelessWidget {
-  const TikiBack({super.key, required this.onPressed});
+  const TikiBack({super.key, required this.onPressed, this.label = 'Back'});
 
   final VoidCallback onPressed;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
     return Tooltip(
-      message: 'Back',
+      message: label,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -188,9 +189,9 @@ class TikiBack extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 3),
-          const Text(
-            'Back',
-            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
           ),
         ],
       ),

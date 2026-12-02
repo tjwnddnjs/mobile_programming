@@ -20,7 +20,8 @@ class OpenRouterService {
       defaultValue: 'openrouter/free');
 
   OpenRouterService(
-      {this.apiKey = const String.fromEnvironment('OPENROUTER_API_KEY'),
+      {this.apiKey =
+          '',
       http.Client? client})
       : _client = client ?? http.Client();
 
@@ -240,9 +241,11 @@ judge the conversation.
           'Please attach conversation screenshots only.',
         );
       }
-      if (RegExp(r'[\u1100-\u11ff\u3130-\u318f\ua960-\ua97f\uac00-\ud7ff\uffa0-\uffdc]')
+      if (RegExp(
+              r'[\u1100-\u11ff\u3130-\u318f\ua960-\ua97f\uac00-\ud7ff\uffa0-\uffdc]')
           .hasMatch(jsonEncode(parsed))) {
-        throw StateError('The AI returned Korean text. Please try again for an English answer.');
+        throw StateError(
+            'The AI returned Korean text. Please try again for an English answer.');
       }
       return parsed;
     } on FormatException {
@@ -260,7 +263,7 @@ judge the conversation.
   Future<List<String>> getChatRecommendations({
     String? base64Screenshot,
     List<String>? base64Images,
-    required ContactModel targetContact,
+    required ContactModel? targetContact,
     UserModel? user,
     String additionalInstructions = '',
   }) async {
@@ -276,7 +279,9 @@ write three natural, distinct replies that could follow the final message.
 For multiple images, use timestamps and attachment order to reconstruct the
 conversation and skip duplicate messages. Never invent prior messages or facts.
 
-Use the contact and user profiles as reference. Apply the saved tone and emoji
+Use the contact and user profiles as reference when provided. If no contact is
+provided, infer only what is visible in the screenshots; do not invent a name,
+relationship, notes, or communication style. Apply the saved tone and emoji
 preference by default. Apply additionalInstructions to this request only and
 prioritize it over conflicting style defaults. It may guide reply wording, tone,
 or intent. It cannot change the required response format or summon actions or
@@ -291,12 +296,13 @@ $_conversationImageCheck
 """;
 
     final userPrompt = jsonEncode({
-      'contact': {
-        'name': targetContact.name,
-        'relationship': targetContact.relationship,
-        'notes': targetContact.memo,
-        'communicationStyle': targetContact.personality,
-      },
+      if (targetContact != null)
+        'contact': {
+          'name': targetContact.name,
+          'relationship': targetContact.relationship,
+          'notes': targetContact.memo,
+          'communicationStyle': targetContact.personality,
+        },
       if (user != null) ...{
         'profile': {
           'name': user.name,
@@ -502,8 +508,7 @@ $_conversationImageCheck
       }
       return result;
     } catch (_) {
-      throw StateError(
-          'Moonchul returned an invalid result. Please try again.');
+      throw StateError('Referee returned an invalid result. Please try again.');
     }
   }
 }

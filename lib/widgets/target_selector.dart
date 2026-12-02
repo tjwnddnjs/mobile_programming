@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../models/contact_model.dart';
 
-/// 같은 이름을 가진 연락처도 ID로 구분해 실제 분석에 사용할 모델을 반환합니다.
+enum _TargetOption { notSet }
+
+/// Keeps an explicit cleared selection distinct from dismissing the selector.
 class TargetSelector extends StatelessWidget {
   const TargetSelector(
       {super.key,
@@ -12,13 +14,13 @@ class TargetSelector extends StatelessWidget {
   final bool pageLayout;
   final List<ContactModel> contacts;
   final ContactModel? selected;
-  final ValueChanged<ContactModel>? onChanged;
+  final ValueChanged<ContactModel?>? onChanged;
 
   @override
   Widget build(BuildContext context) {
     final choices = {for (final contact in contacts) contact.id: contact};
+    final selection = choices[selected?.id];
     if (pageLayout) {
-      // 페이지에서는 라벨과 선택값이 테두리 밖으로 나가지 않게 높이를 내용에 맞춥니다.
       return Padding(
         padding: const EdgeInsets.all(12),
         child:
@@ -26,33 +28,38 @@ class TargetSelector extends StatelessWidget {
           const Text('Analysis target'),
           const SizedBox(height: 6),
           OutlinedButton(
-            onPressed: choices.isEmpty || onChanged == null
+            onPressed: onChanged == null
                 ? null
                 : () async {
-                    final contact = await showDialog<ContactModel>(
+                    final result = await showDialog<(ContactModel?,)>(
                       context: context,
                       builder: (dialogContext) => SimpleDialog(
                         title: const Text('Select a contact'),
                         children: [
+                          SimpleDialogOption(
+                            onPressed: () =>
+                                Navigator.pop(dialogContext, (null,)),
+                            child: const Text('Not set'),
+                          ),
                           for (final contact in choices.values)
                             SimpleDialogOption(
                               onPressed: () =>
-                                  Navigator.pop(dialogContext, contact),
+                                  Navigator.pop(dialogContext, (contact,)),
                               child: Text(
                                   '${contact.name} · ${contact.relationship}'),
-                            )
+                            ),
                         ],
                       ),
                     );
-                    if (context.mounted && contact != null) onChanged!(contact);
+                    if (context.mounted && result != null) {
+                      onChanged!(result.$1);
+                    }
                   },
             child: Row(children: [
               Expanded(
-                  child: Text(selected == null
-                      ? (choices.isEmpty
-                          ? 'Add a contact in Contacts.'
-                          : 'Select a contact')
-                      : '${selected!.name} · ${selected!.relationship}')),
+                  child: Text(selection == null
+                      ? 'Not set'
+                      : '${selection.name} · ${selection.relationship}')),
               const Icon(Icons.arrow_drop_down),
             ]),
           ),
@@ -62,23 +69,23 @@ class TargetSelector extends StatelessWidget {
     return InputDecorator(
       decoration: const InputDecoration(labelText: 'Analysis target'),
       child: DropdownButtonHideUnderline(
-          child: DropdownButton<String>(
+          child: DropdownButton<Object>(
         isExpanded: true,
-        value: choices.containsKey(selected?.id) ? selected?.id : null,
-        hint: Text(choices.isEmpty
-            ? 'Add a contact in Contacts.'
-            : 'Select a contact'),
+        value: selection?.id ?? _TargetOption.notSet,
         items: [
+          const DropdownMenuItem(
+              value: _TargetOption.notSet, child: Text('Not set')),
           for (final entry in choices.entries)
             DropdownMenuItem(
                 value: entry.key,
                 child: Text('${entry.value.name} · ${entry.value.relationship}',
-                    overflow: TextOverflow.ellipsis))
+                    overflow: TextOverflow.ellipsis)),
         ],
         onChanged: onChanged == null
             ? null
-            : (id) {
-                if (id != null) onChanged!(choices[id]!);
+            : (value) {
+                onChanged!(
+                    value == _TargetOption.notSet ? null : choices[value]);
               },
       )),
     );

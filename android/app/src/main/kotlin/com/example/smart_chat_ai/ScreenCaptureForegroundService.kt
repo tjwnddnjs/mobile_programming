@@ -22,17 +22,29 @@ import android.view.WindowManager
 import java.io.ByteArrayOutputStream
 
 class ScreenCaptureForegroundService : Service() {
+    companion object {
+        private var running: ScreenCaptureForegroundService? = null
+        fun cancel(requestId: Long) {
+            running?.takeIf { it.requestId == requestId }
+                ?.finishCapture("capture_cancelled", "Screen capture cancelled.")
+        }
+    }
+
     private val handler = Handler(Looper.getMainLooper())
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
     private var done = false
+    private var requestId = -1L
     private val callback = object : MediaProjection.Callback() {
         override fun onStop() { finishCapture("capture_stopped", "Screen sharing stopped.") }
     }
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        running = this
+        requestId = intent?.getLongExtra("requestId", -1L) ?: -1L
         try {
+            if (!ImageBridge.isCurrent(requestId)) { stopSelf(); return START_NOT_STICKY }
             val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel("screen_capture", "Screen capture", NotificationManager.IMPORTANCE_LOW))
             val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "screen_capture") else Notification.Builder(this)
@@ -50,6 +62,7 @@ class ScreenCaptureForegroundService : Service() {
     @Suppress("DEPRECATION")
     private fun startCapture() {
         if (done) return
+        if (!ImageBridge.isCurrent(requestId)) { done = true; cleanup(); return }
         try {
             val metrics = DisplayMetrics()
             (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
@@ -80,13 +93,13 @@ class ScreenCaptureForegroundService : Service() {
     private fun complete(value: String) {
         if (done) return
         done = true
-        ImageBridge.success(value)
+        ImageBridge.success(requestId, value)
         cleanup()
     }
     private fun finishCapture(code: String, message: String) {
         if (done) return
         done = true
-        ImageBridge.fail(code, message)
+        ImageBridge.fail(requestId, code, message)
         cleanup()
     }
     private fun cleanup() {
@@ -98,5 +111,5 @@ class ScreenCaptureForegroundService : Service() {
         stopForeground(true)
         stopSelf()
     }
-    override fun onDestroy() { if (!done) finishCapture("capture_stopped", "Screen capture stopped."); super.onDestroy() }
+    override fun onDestroy() { if (running === this) running = null; if (!done) finishCapture("capture_stopped", "Screen capture stopped."); super.onDestroy() }
 }

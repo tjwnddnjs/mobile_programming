@@ -1,3 +1,4 @@
+import 'overlay_drag_handle.dart';
 // lib/widgets/recommendation_dialog.dart
 import 'package:flutter/material.dart';
 
@@ -45,9 +46,12 @@ class RecommendationDialog extends StatelessWidget {
           const Icon(Icons.auto_awesome, color: Tiki.ink),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              'Suggested replies for $targetName',
-              style: const TextStyle(fontSize: 17),
+            child: OverlayDragHandle(
+              enabled: isSystemOverlay,
+              child: Text(
+                'Suggested replies for $targetName',
+                style: const TextStyle(fontSize: 17),
+              ),
             ),
           ),
         ],

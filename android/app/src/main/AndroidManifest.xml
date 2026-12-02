@@ -29,6 +29,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".ImageBridgeActivity" android:exported="false"
+            android:taskAffinity="${applicationId}.image_picker" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <service android:name=".ScreenCaptureForegroundService" android:exported="false"
             android:foregroundServiceType="mediaProjection" />

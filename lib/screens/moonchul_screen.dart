@@ -23,7 +23,7 @@ class _MoonchulScreenState extends State<MoonchulScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const TikiAppBar(title: 'Moonchul', accent: Tiki.coral),
+      appBar: const TikiAppBar(title: 'Referee', accent: Tiki.coral),
       body: SafeArea(
         child: MoonchulDialog(
           isPage: true,

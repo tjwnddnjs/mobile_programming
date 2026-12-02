@@ -12,11 +12,17 @@ void main() {
   test('accepts a JSON response wrapped in a markdown code fence', () async {
     final service = OpenRouterService(
       apiKey: 'test-key',
-      client: MockClient((_) async => http.Response(jsonEncode({
-        'choices': [
-          {'message': {'content': '```json\n{"recommendations":["a","b","c"]}\n```'}}
-        ]
-      }), 200)),
+      client: MockClient((_) async => http.Response(
+          jsonEncode({
+            'choices': [
+              {
+                'message': {
+                  'content': '```json\n{"recommendations":["a","b","c"]}\n```'
+                }
+              }
+            ]
+          }),
+          200)),
     );
     final result = await service.getChatRecommendations(
       base64Screenshot: jpeg,
@@ -28,18 +34,24 @@ void main() {
   test('reports a truncated response without exposing its contents', () async {
     final service = OpenRouterService(
       apiKey: 'test-key',
-      client: MockClient((_) async => http.Response(jsonEncode({
-        'choices': [
-          {'finish_reason': 'length', 'message': {'content': '{"recommendations":['}}
-        ]
-      }), 200)),
+      client: MockClient((_) async => http.Response(
+          jsonEncode({
+            'choices': [
+              {
+                'finish_reason': 'length',
+                'message': {'content': '{"recommendations":['}
+              }
+            ]
+          }),
+          200)),
     );
     expect(
       () => service.getChatRecommendations(
         base64Screenshot: jpeg,
         targetContact: ContactModel(id: '1', name: 'A', relationship: 'B'),
       ),
-      throwsA(isA<StateError>().having((e) => e.message, 'message', contains('cut off'))),
+      throwsA(isA<StateError>()
+          .having((e) => e.message, 'message', contains('cut off'))),
     );
   });
   test('uses the free vision router and the image media type', () async {
@@ -79,7 +91,12 @@ void main() {
       client: MockClient((request) async {
         final body = jsonDecode(request.body);
         final messages = body['messages'];
+<<<<<<< HEAD
         expect(messages[0]['content'], contains('Write all three replies in English only'));
+=======
+        expect(messages[0]['content'],
+            contains('Write all three replies in English only'));
+>>>>>>> eddd7d1 (기능 수정 및 테스트 반영)
         requestDetails.add(jsonDecode(messages[1]['content'][0]['text']));
         return http.Response(
             jsonEncode({
@@ -133,11 +150,15 @@ void main() {
         final body = jsonDecode(request.body);
         expect(body['messages'][0]['content'],
             contains('only if every attached image'));
-        return http.Response(jsonEncode({
-          'choices': [
-            {'message': {'content': '{"isConversationImage":false}'}}
-          ],
-        }), 200);
+        return http.Response(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {'content': '{"isConversationImage":false}'}
+                }
+              ],
+            }),
+            200);
       }),
     );
     final images = [jpeg, jpeg, jpeg];
@@ -301,5 +322,34 @@ void main() {
     );
     expect(result.myRatio, 40);
     expect(result.otherFaultAnalysis, 'b');
+  });
+  test('reply requests without a target omit contact metadata', () async {
+    final service = OpenRouterService(
+      apiKey: 'test-key',
+      client: MockClient((request) async {
+        final body = jsonDecode(request.body);
+        final details = jsonDecode(body['messages'][1]['content'][0]['text']);
+        expect(details.containsKey('contact'), isFalse);
+        return http.Response(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {
+                    'content': jsonEncode({
+                      'recommendations': ['a', 'b', 'c']
+                    })
+                  }
+                }
+              ]
+            }),
+            200);
+      }),
+    );
+    expect(
+        await service.getChatRecommendations(
+          base64Screenshot: jpeg,
+          targetContact: null,
+        ),
+        ['a', 'b', 'c']);
   });
 }
