@@ -1,4 +1,5 @@
 import '../widgets/input_rule.dart';
+import '../widgets/account_input.dart';
 // lib/screens/signup_screen.dart
 import 'package:flutter/material.dart';
 
@@ -42,11 +43,11 @@ class _SignupScreenState extends State<SignupScreen> {
     setState(() => _isLoading = true);
 
     final success = await context.read<AuthProvider>().signup(
-      email: _emailController.text.trim(),
-      password: _passwordController.text.trim(),
-      name: _nameController.text.trim(),
-      phone: _phoneController.text.trim(),
-    );
+          email: _emailController.text.trim(),
+          password: _passwordController.text.trim(),
+          name: _nameController.text.trim(),
+          phone: _phoneController.text.trim(),
+        );
 
     if (!mounted) return;
     setState(() => _isLoading = false);
@@ -57,7 +58,9 @@ class _SignupScreenState extends State<SignupScreen> {
       );
       Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.read<AuthProvider>().lastError ?? 'Could not create your account.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(context.read<AuthProvider>().lastError ??
+              'Could not create your account.')));
     }
   }
 
@@ -87,6 +90,7 @@ class _SignupScreenState extends State<SignupScreen> {
                     TextFormField(
                       inputFormatters: InputRule.words.forField(context),
                       controller: _nameController,
+                      maxLength: 20,
                       decoration: const InputDecoration(
                         labelText: 'Name or nickname',
                         prefixIcon: Icon(Icons.person_outline),
@@ -107,8 +111,12 @@ class _SignupScreenState extends State<SignupScreen> {
                         prefixIcon: Icon(Icons.email_outlined),
                       ),
                       validator: (val) {
-                        if (val == null || val.trim().isEmpty) return 'Enter your email.';
-                        if (!val.contains('@')) return 'Enter a valid email address.';
+                        if (val == null || val.trim().isEmpty) {
+                          return 'Enter your email.';
+                        }
+                        if (!isValidEmail(val)) {
+                          return 'Enter a valid email address.';
+                        }
                         return null;
                       },
                     ),
@@ -122,7 +130,6 @@ class _SignupScreenState extends State<SignupScreen> {
                       decoration: InputDecoration(
                         labelText: 'Password (at least 6 characters)',
                         prefixIcon: const Icon(Icons.lock_outline),
-
                         suffixIcon: IconButton(
                           icon: Icon(
                             _obscurePassword
@@ -143,15 +150,17 @@ class _SignupScreenState extends State<SignupScreen> {
 
                     // 4. 전화번호 입력
                     TextFormField(
-                      inputFormatters: InputRule.phone.forField(context),
+                      inputFormatters: const [MobilePhoneFormatter()],
                       controller: _phoneController,
                       keyboardType: TextInputType.phone,
                       decoration: const InputDecoration(
                         labelText: 'Phone number',
+                        hintText: '010-1234-5678',
                         prefixIcon: Icon(Icons.phone_outlined),
                       ),
-                      validator: (val) => val == null || val.trim().isEmpty
-                          ? 'Enter your phone number.'
+                      validator: (val) => val == null ||
+                              !isValidMobilePhone(val)
+                          ? 'Enter a phone number in the format 010-1234-5678.'
                           : null,
                     ),
                     const SizedBox(height: 28),

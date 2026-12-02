@@ -86,48 +86,74 @@ public class OverlayService extends Service implements View.OnTouchListener {
         return null;
     }
 
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        // The image picker has its own task. Only closing the main app task
+        // should stop the floating assistant.
+        if (rootIntent != null && rootIntent.getComponent() != null &&
+                (getPackageName() + ".MainActivity").equals(rootIntent.getComponent().getClassName())) {
+            stopSelf();
+        }
+        super.onTaskRemoved(rootIntent);
+    }
+
     @RequiresApi(api = Build.VERSION_CODES.M)
     @Override
     public void onDestroy() {
         Log.d("OverLay", "Destroying the overlay window service");
-        if (windowManager != null) {
-            windowManager.removeView(flutterView);
-            windowManager = null;
-            flutterView.detachFromFlutterEngine();
-            flutterView = null;
-        }
+        releaseWindow();
         isRunning = false;
         NotificationManager notificationManager = (NotificationManager) getApplicationContext().getSystemService(Context.NOTIFICATION_SERVICE);
         notificationManager.cancel(OverlayConstants.NOTIFICATION_ID);
         instance = null;
+        super.onDestroy();
+    }
+
+    private void cancelAnimation() {
+        if (mTrayTimerTask != null) mTrayTimerTask.cancel();
+        if (mTrayAnimationTimer != null) mTrayAnimationTimer.cancel();
+        mTrayTimerTask = null;
+        mTrayAnimationTimer = null;
+        mAnimationHandler.removeCallbacksAndMessages(null);
+    }
+
+    private void releaseWindow() {
+        cancelAnimation();
+        if (flutterView != null) {
+            flutterView.setOnTouchListener(null);
+            if (windowManager != null && flutterView.isAttachedToWindow()) {
+                windowManager.removeViewImmediate(flutterView);
+            }
+            flutterView.detachFromFlutterEngine();
+            flutterView = null;
+        }
+        windowManager = null;
+        isRunning = false;
     }
 
     @RequiresApi(api = Build.VERSION_CODES.JELLY_BEAN_MR1)
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent == null) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         mResources = getApplicationContext().getResources();
         int startX = intent.getIntExtra("startX", OverlayConstants.DEFAULT_XY);
         int startY = intent.getIntExtra("startY", OverlayConstants.DEFAULT_XY);
         boolean isCloseWindow = intent.getBooleanExtra(INTENT_EXTRA_IS_CLOSE_WINDOW, false);
         if (isCloseWindow) {
-            if (windowManager != null) {
-                windowManager.removeView(flutterView);
-                windowManager = null;
-                flutterView.detachFromFlutterEngine();
-                stopSelf();
-            }
-            isRunning = false;
-            return START_STICKY;
-        }
-        if (windowManager != null) {
-            windowManager.removeView(flutterView);
-            windowManager = null;
-            flutterView.detachFromFlutterEngine();
+            releaseWindow();
             stopSelf();
+            return START_NOT_STICKY;
         }
-        isRunning = true;
+        releaseWindow();
         Log.d("onStartCommand", "Service started");
         FlutterEngine engine = FlutterEngineCache.getInstance().get(OverlayConstants.CACHED_TAG);
+        if (engine == null) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         engine.getLifecycleChannel().appIsResumed();
         flutterView = new FlutterView(getApplicationContext(), new FlutterTextureView(getApplicationContext()));
         flutterView.attachToFlutterEngine(FlutterEngineCache.getInstance().get(OverlayConstants.CACHED_TAG));
@@ -198,8 +224,9 @@ public class OverlayService extends Service implements View.OnTouchListener {
         params.gravity = WindowSetup.gravity;
         flutterView.setOnTouchListener(this);
         windowManager.addView(flutterView, params);
+        isRunning = true;
         moveOverlay(dx, dy, null);
-        return START_STICKY;
+        return START_NOT_STICKY;
     }
 
 
@@ -446,6 +473,7 @@ public class OverlayService extends Service implements View.OnTouchListener {
                     if (!WindowSetup.positionGravity.equals("none")) {
                         if (windowManager == null) return false;
                         windowManager.updateViewLayout(flutterView, params);
+                        cancelAnimation();
                         mTrayTimerTask = new TrayAnimationTimerTask();
                         mTrayAnimationTimer = new Timer();
                         mTrayAnimationTimer.schedule(mTrayTimerTask, 0, 25);
@@ -487,6 +515,8 @@ public class OverlayService extends Service implements View.OnTouchListener {
         @Override
         public void run() {
             mAnimationHandler.post(() -> {
+                if (mTrayTimerTask != this || flutterView == null ||
+                        windowManager == null || !flutterView.isAttachedToWindow()) return;
                 params.x = (2 * (params.x - mDestX)) / 3 + mDestX;
                 params.y = (2 * (params.y - mDestY)) / 3 + mDestY;
                 if (windowManager != null) {

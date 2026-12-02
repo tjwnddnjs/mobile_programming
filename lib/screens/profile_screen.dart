@@ -1,4 +1,5 @@
 import '../widgets/input_rule.dart';
+import '../widgets/account_input.dart';
 // lib/screens/profile_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -23,45 +24,13 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  static String _formatPhone(String text) {
-    final digits = text.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.length <= 3) return digits;
-    if (digits.length <= 7) {
-      return '${digits.substring(0, 3)}-${digits.substring(3)}';
-    }
-    return '${digits.substring(0, 3)}-${digits.substring(3, 7)}-${digits.substring(7)}';
-  }
-
-  static final _phoneFormatter =
-      TextInputFormatter.withFunction((oldValue, newValue) {
-    final digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.length > 11) return oldValue;
-    final formatted = _formatPhone(digits);
-    final cursor =
-        newValue.selection.extentOffset.clamp(0, newValue.text.length);
-    final digitsBeforeCursor = newValue.text
-        .substring(0, cursor)
-        .replaceAll(RegExp(r'[^0-9]'), '')
-        .length;
-    var offset = 0;
-    var seen = 0;
-    while (offset < formatted.length && seen < digitsBeforeCursor) {
-      if (formatted[offset] != '-') seen++;
-      offset++;
-    }
-    return TextEditingValue(
-      text: formatted,
-      selection: TextSelection.collapsed(offset: offset),
-    );
-  });
-
   void _showEditProfileDialog() {
     final auth = context.read<AuthProvider>();
     final user = auth.currentUser;
     if (user == null) return;
 
     var name = user.name;
-    var phone = _formatPhone(user.phone);
+    var phone = formatMobilePhone(user.phone);
     var age = user.age;
     var gender = switch (user.gender.toLowerCase()) {
       'male' || '남' || '남자' => 'Male',
@@ -95,10 +64,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 onChanged: (value) => name = value,
               ),
               TextFormField(
-                inputFormatters: [
-                  ...InputRule.phone.forField(context),
-                  _phoneFormatter,
-                ],
+                inputFormatters: const [MobilePhoneFormatter()],
                 initialValue: phone,
                 enabled: !saving,
                 keyboardType: TextInputType.phone,
@@ -228,10 +194,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         return;
                       }
                       final phoneNumber = phone.trim();
-                      if (!RegExp(r'^[0-9]{3}-[0-9]{4}-[0-9]{4}$')
-                          .hasMatch(phoneNumber)) {
-                        setDialogState(
-                            () => error = 'Enter an 11-digit phone number.');
+                      if (!isValidMobilePhone(phoneNumber)) {
+                        setDialogState(() => error =
+                            'Enter a phone number in the format 010-1234-5678.');
                         return;
                       }
                       if (gender != 'Male' && gender != 'Female') {

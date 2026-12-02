@@ -1,4 +1,5 @@
 import '../widgets/input_rule.dart';
+import '../widgets/account_input.dart';
 // lib/screens/login_screen.dart
 import 'package:flutter/material.dart';
 
@@ -41,6 +42,12 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       return;
     }
+    if (!isValidEmail(email)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid email address.')),
+      );
+      return;
+    }
 
     setState(() => _isLoading = true);
 
@@ -52,7 +59,9 @@ class _LoginScreenState extends State<LoginScreen> {
     if (success) {
       Navigator.pushReplacementNamed(context, '/home');
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.read<AuthProvider>().lastError ?? 'The email or password is incorrect.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(context.read<AuthProvider>().lastError ??
+              'The email or password is incorrect.')));
     }
   }
 
@@ -67,7 +76,8 @@ class _LoginScreenState extends State<LoginScreen> {
       navigator.pushReplacementNamed('/home');
       if (auth.needsProfileSetup) navigator.pushNamed('/profile');
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(auth.lastError ?? 'Google sign-in failed.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(auth.lastError ?? 'Google sign-in failed.')));
     }
   }
 
@@ -112,7 +122,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     decoration: InputDecoration(
                       labelText: 'Password',
                       prefixIcon: const Icon(Icons.lock_outline),
-
                       suffixIcon: IconButton(
                         icon: Icon(
                           _obscurePassword
