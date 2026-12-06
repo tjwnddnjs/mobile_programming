@@ -87,11 +87,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         await SystemOverlayService.closeSystemOverlay();
         if (mounted) setState(() => _isOverlayActive = false);
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(
-          enabled
+          error is PlatformException
+              ? '${error.code}: ${error.message ?? 'Overlay operation failed.'}'
+              : error is TimeoutException
+                  ? 'The floating assistant did not respond in time. Close the app and reopen it.'
+                  : enabled
               ? 'Could not start the floating assistant. Please try again.'
               : 'Could not stop the floating assistant. Please try again.',
         )));

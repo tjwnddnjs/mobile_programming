@@ -12,6 +12,9 @@ import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.app.PendingIntent;
 import android.graphics.Point;
+import android.graphics.Rect;
+import android.view.WindowInsets;
+import android.view.WindowMetrics;
 import java.util.List;
 import android.os.Build;
 import android.os.Handler;
@@ -223,6 +226,7 @@ public class OverlayService extends Service implements View.OnTouchListener {
         }
         params.gravity = WindowSetup.gravity;
         flutterView.setOnTouchListener(this);
+        keepWindowOnScreen(params);
         windowManager.addView(flutterView, params);
         isRunning = true;
         moveOverlay(dx, dy, null);
@@ -282,6 +286,7 @@ public class OverlayService extends Service implements View.OnTouchListener {
             } else {
                 params.alpha = 1;
             }
+            keepWindowOnScreen(params);
             windowManager.updateViewLayout(flutterView, params);
             result.success(true);
         } else {
@@ -291,18 +296,65 @@ public class OverlayService extends Service implements View.OnTouchListener {
 
     private void resizeOverlay(int width, int height, boolean enableDrag, MethodChannel.Result result) {
         if (windowManager != null) {
+            cancelAnimation();
             // Layout changes publish fresh handle bounds from Flutter. Menus
             // explicitly enable full-window dragging and remove old handles.
             dragHandles.clear();
             dragGesture = false;
             WindowManager.LayoutParams params = (WindowManager.LayoutParams) flutterView.getLayoutParams();
             params.width = (width == -1999 || width == -1) ? -1 : dpToPx(width);
-            params.height = (height != 1999 || height != -1) ? dpToPx(height) : height;
+            params.height = (height == -1999 || height == -1) ? -1 : dpToPx(height);
             WindowSetup.enableDrag = enableDrag;
+            keepWindowOnScreen(params);
             windowManager.updateViewLayout(flutterView, params);
             result.success(true);
         } else {
             result.success(false);
+        }
+    }
+
+    private void keepWindowOnScreen(WindowManager.LayoutParams params) {
+        DisplayMetrics metrics = new DisplayMetrics();
+        windowManager.getDefaultDisplay().getRealMetrics(metrics);
+        szWindow.set(metrics.widthPixels, metrics.heightPixels);
+        Rect screen = new Rect(0, 0, szWindow.x, szWindow.y);
+        Rect safe = new Rect(screen);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowMetrics windowMetrics = windowManager.getCurrentWindowMetrics();
+            screen.set(windowMetrics.getBounds());
+            safe.set(screen);
+            android.graphics.Insets insets = windowMetrics.getWindowInsets()
+                    .getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            safe.left += insets.left;
+            safe.top += insets.top;
+            safe.right -= insets.right;
+            safe.bottom -= insets.bottom;
+        } else {
+            safe.top += statusBarHeightPx();
+            safe.bottom -= navigationBarHeightPx();
+        }
+        int width = params.width > 0 ? params.width : safe.width();
+        int height = params.height > 0 ? params.height : safe.height();
+        Rect position = new Rect();
+        Gravity.apply(params.gravity, width, height, screen, params.x, params.y, position);
+        params.width = Math.max(1, Math.min(width, safe.width()));
+        params.height = Math.max(1, Math.min(height, safe.height()));
+        // Use one coordinate system for menus, dialogs, dragging and resizing.
+        params.gravity = Gravity.TOP | Gravity.LEFT;
+        params.x = Math.max(safe.left, Math.min(position.left, safe.right - params.width));
+        params.y = Math.max(safe.top, Math.min(position.top, safe.bottom - params.height));
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        mStatusBarHeight = -1;
+        mNavigationBarHeight = -1;
+        cancelAnimation();
+        if (windowManager != null && flutterView != null) {
+            WindowManager.LayoutParams params = (WindowManager.LayoutParams) flutterView.getLayoutParams();
+            keepWindowOnScreen(params);
+            windowManager.updateViewLayout(flutterView, params);
         }
     }
 
@@ -311,6 +363,7 @@ public class OverlayService extends Service implements View.OnTouchListener {
             WindowManager.LayoutParams params = (WindowManager.LayoutParams) flutterView.getLayoutParams();
             params.x = (x == -1999 || x == -1) ? -1 : dpToPx(x);
             params.y = dpToPx(y);
+            keepWindowOnScreen(params);
             windowManager.updateViewLayout(flutterView, params);
             if (result != null)
                 result.success(true);
@@ -338,6 +391,7 @@ public class OverlayService extends Service implements View.OnTouchListener {
                 WindowManager.LayoutParams params = (WindowManager.LayoutParams) instance.flutterView.getLayoutParams();
                 params.x = (x == -1999 || x == -1) ? -1 : instance.dpToPx(x);
                 params.y = instance.dpToPx(y);
+                instance.keepWindowOnScreen(params);
                 instance.windowManager.updateViewLayout(instance.flutterView, params);
                 return true;
             } else {
@@ -450,17 +504,18 @@ public class OverlayService extends Service implements View.OnTouchListener {
                     }
                     lastX = event.getRawX();
                     lastY = event.getRawY();
-                    boolean invertX = WindowSetup.gravity == (Gravity.TOP | Gravity.RIGHT)
-                            || WindowSetup.gravity == (Gravity.CENTER | Gravity.RIGHT)
-                            || WindowSetup.gravity == (Gravity.BOTTOM | Gravity.RIGHT);
-                    boolean invertY = WindowSetup.gravity == (Gravity.BOTTOM | Gravity.LEFT)
-                            || WindowSetup.gravity == Gravity.BOTTOM
-                            || WindowSetup.gravity == (Gravity.BOTTOM | Gravity.RIGHT);
+                    boolean invertX = params.gravity == (Gravity.TOP | Gravity.RIGHT)
+                            || params.gravity == (Gravity.CENTER | Gravity.RIGHT)
+                            || params.gravity == (Gravity.BOTTOM | Gravity.RIGHT);
+                    boolean invertY = params.gravity == (Gravity.BOTTOM | Gravity.LEFT)
+                            || params.gravity == Gravity.BOTTOM
+                            || params.gravity == (Gravity.BOTTOM | Gravity.RIGHT);
                     int xx = params.x + ((int) dx * (invertX ? -1 : 1));
                     int yy = params.y + ((int) dy * (invertY ? -1 : 1));
                     params.x = xx;
                     params.y = yy;
                     if (windowManager != null) {
+                        keepWindowOnScreen(params);
                         windowManager.updateViewLayout(flutterView, params);
                     }
                     dragging = true;
@@ -472,6 +527,7 @@ public class OverlayService extends Service implements View.OnTouchListener {
                     lastYPosition = params.y;
                     if (!WindowSetup.positionGravity.equals("none")) {
                         if (windowManager == null) return false;
+                        keepWindowOnScreen(params);
                         windowManager.updateViewLayout(flutterView, params);
                         cancelAnimation();
                         mTrayTimerTask = new TrayAnimationTimerTask();
@@ -498,18 +554,25 @@ public class OverlayService extends Service implements View.OnTouchListener {
             switch (WindowSetup.positionGravity) {
                 case "auto":
                     mDestX = (params.x + (flutterView.getWidth() / 2)) <= szWindow.x / 2 ? 0 : szWindow.x - flutterView.getWidth();
-                    return;
+                    break;
                 case "left":
                     mDestX = 0;
-                    return;
+                    break;
                 case "right":
                     mDestX = szWindow.x - flutterView.getWidth();
-                    return;
+                    break;
                 default:
                     mDestX = params.x;
                     mDestY = params.y;
                     break;
             }
+            WindowManager.LayoutParams destination = new WindowManager.LayoutParams();
+            destination.copyFrom(params);
+            destination.x = mDestX;
+            destination.y = mDestY;
+            keepWindowOnScreen(destination);
+            mDestX = destination.x;
+            mDestY = destination.y;
         }
 
         @Override
@@ -520,6 +583,7 @@ public class OverlayService extends Service implements View.OnTouchListener {
                 params.x = (2 * (params.x - mDestX)) / 3 + mDestX;
                 params.y = (2 * (params.y - mDestY)) / 3 + mDestY;
                 if (windowManager != null) {
+                    keepWindowOnScreen(params);
                     windowManager.updateViewLayout(flutterView, params);
                 }
                 if (Math.abs(params.x - mDestX) < 2 && Math.abs(params.y - mDestY) < 2) {

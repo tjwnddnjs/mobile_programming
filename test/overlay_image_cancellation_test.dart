@@ -61,6 +61,8 @@ void main() {
     await tester.tap(find.text('Reply Suggestions'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Preparing images'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
     await tester.tap(find.text('Attach images (up to 3)'));
     // The external picker intentionally remains unresolved. Do not settle its
     // progress animation; this is exactly the abandoned-picker regression.

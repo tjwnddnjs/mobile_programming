@@ -46,6 +46,22 @@ object ImageBridge {
                 if (call.method != "captureScreen" && call.method != "pickImage" && call.method != "pickImages") {
                     result.notImplemented(); return@setMethodCallHandler
                 }
+                if (call.method == "captureScreen") {
+                    val service = CaptureAccessibilityService.instance
+                    if (service == null) {
+                        try {
+                            context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (_: Exception) {}
+                        result.error("accessibility_required",
+                            "Enable TikiTalk screen capture in Accessibility settings, then try again.", null)
+                        return@setMethodCallHandler
+                    }
+                    requests.current?.let { cancel(it.id) }
+                    val id = requests.begin(engine, result)
+                    service.capture(id)
+                    return@setMethodCallHandler
+                }
                 // A new explicit request replaces an abandoned chooser. Old activity
                 // results cannot complete this request because every request has an ID.
                 requests.current?.let { cancel(it.id) }

@@ -20,8 +20,7 @@ class OpenRouterService {
       defaultValue: 'openrouter/free');
 
   OpenRouterService(
-      {this.apiKey =
-          '',
+      {this.apiKey = const String.fromEnvironment('OPENROUTER_API_KEY'),
       http.Client? client})
       : _client = client ?? http.Client();
 

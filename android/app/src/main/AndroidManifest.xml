@@ -6,6 +6,11 @@
         android:label="TikiTalk"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- Use the legacy renderer consistently in both Flutter engines on
+             devices where Impeller surface recreation is unreliable. -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -31,6 +36,12 @@
         <activity android:name=".ImageBridgeActivity" android:exported="false"
             android:taskAffinity="${applicationId}.image_picker" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <service android:name=".CaptureAccessibilityService"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true"
+            android:label="TikiTalk screen capture">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/capture_accessibility_service" />
+        </service>
         <service android:name=".ScreenCaptureForegroundService" android:exported="false"
             android:foregroundServiceType="mediaProjection" />
         <service android:name="flutter.overlay.window.flutter_overlay_window.OverlayService"

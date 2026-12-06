@@ -299,6 +299,10 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
 
   @override
   Widget build(BuildContext context) {
+    // A transparent dialog barrier exposes anything painted behind the dialog.
+    if (ModalRoute.isCurrentOf(context) == false) {
+      return const SizedBox.shrink();
+    }
     return Material(
       color: Colors.transparent,
       child: Center(
