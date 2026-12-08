@@ -1,5 +1,3 @@
-export 'widgets/system_overlay_entrypoint.dart' show overlayMain;
-
 // lib/main.dart
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -13,6 +11,11 @@ import 'screens/home_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/contacts_screen.dart';
 import 'ui/tiki_theme.dart';
+import 'widgets/system_overlay_entrypoint.dart' as overlay;
+
+// Android looks up this entry point in the root Dart library in release mode.
+@pragma('vm:entry-point')
+void overlayMain() => overlay.overlayMain();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
