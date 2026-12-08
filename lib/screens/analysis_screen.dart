@@ -51,7 +51,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       _error = null;
     });
     try {
-      final images = await ScreenCaptureService.pickImagesAsBase64();
+      final images = await ScreenCaptureService.pickImagesAsBase64(maxImages: 3);
       if (!mounted) return;
       if (images == null || images.isEmpty) return;
       // 취소하거나 제한을 넘기면 기존 사진과 결과를 유지합니다.

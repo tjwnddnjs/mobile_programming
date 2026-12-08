@@ -72,7 +72,8 @@ class _MoonchulDialogState extends State<MoonchulDialog> {
         await FlutterOverlayWindow.updateFlag(OverlayFlag.defaultFlag);
         await FlutterOverlayWindow.resizeOverlay(1, 1, false);
       }
-      final images = await ScreenCaptureService.pickImagesAsBase64();
+      final images = await ScreenCaptureService.pickImagesAsBase64(
+          maxImages: _maxImages - _images.length);
       if (!mounted) return;
       if (images != null && images.isNotEmpty) {
         final remaining = _maxImages - _images.length;

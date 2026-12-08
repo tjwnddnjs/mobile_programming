@@ -74,6 +74,7 @@ object ImageBridge {
                     context.startActivity(Intent(context, ImageBridgeActivity::class.java)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         .putExtra("requestId", id)
+                        .putExtra("maxImages", (call.argument<Int>("maxImages") ?: 5).coerceIn(1, 5))
                         .putExtra("operation", call.method))
                 } catch (e: Exception) { fail(id, "launch_failed", "Could not start the image request.") }
             }
@@ -194,6 +195,12 @@ class ImageBridgeActivity : Activity() {
                 (0 until data.clipData!!.itemCount).map { data.clipData!!.getItemAt(it).uri }
             } else listOfNotNull(data.data)
             val multiple = intent.getStringExtra("operation") == "pickImages"
+            val maxImages = intent.getIntExtra("maxImages", 5).coerceIn(1, 5)
+            if (uris.size > maxImages) {
+                ImageBridge.fail(requestId, "too_many_images", "Select up to $maxImages images.")
+                finish()
+                return
+            }
             Thread {
                 try {
                     val images = uris.map { uri ->

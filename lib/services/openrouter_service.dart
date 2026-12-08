@@ -16,8 +16,10 @@ class OpenRouterService {
   // OpenRouter API 키 (빌드 환경변수 또는 안전한 키 관리소 연동 권장)
   final String apiKey;
   // 무료 라우터 혼잡 시 실행 옵션으로 이미지 지원 모델을 직접 지정할 수 있습니다.
+  // static const String model = String.fromEnvironment('OPENROUTER_MODEL',
+  //     defaultValue: 'openrouter/free');
   static const String model = String.fromEnvironment('OPENROUTER_MODEL',
-      defaultValue: 'openrouter/free');
+      defaultValue: 'google/gemini-3.1-flash-lite');
 
   OpenRouterService(
       {this.apiKey = const String.fromEnvironment('OPENROUTER_API_KEY'),

@@ -15,6 +15,7 @@ import '../models/user_model.dart';
 import '../services/screen_capture_service.dart';
 import '../services/openrouter_service.dart';
 import '../services/storage_service.dart';
+import '../services/feature_access.dart';
 import 'recommendation_dialog.dart';
 import 'reply_instructions_field.dart';
 import 'moonchul_dialog.dart';
@@ -45,6 +46,7 @@ class SystemOverlayFloatingUI extends StatefulWidget {
 class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
   bool _isExpanded = false;
   bool _busy = false;
+  bool _openingFeature = false;
   bool _returnToMenu = false;
   String _stage = 'Preparing images';
   int _elapsed = 0;
@@ -115,6 +117,32 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
     }
   }
 
+  Future<void> _openFeature(Future<void> Function() open) async {
+    if (_busy || _openingFeature) return;
+    _openingFeature = true;
+    var acquired = false;
+    try {
+      acquired = await FeatureAccess.acquire();
+      if (!mounted) return;
+      if (!acquired) {
+        await showDialog<void>(
+          context: context,
+          barrierColor: Colors.transparent,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Analysis already open'),
+            content: const Text('Close the analysis screen in the app first.'),
+            actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('OK'))],
+          ),
+        );
+        return;
+      }
+      await open();
+    } finally {
+      if (acquired) await FeatureAccess.release();
+      _openingFeature = false;
+    }
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
@@ -162,18 +190,22 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
       }
       // Keep a small cancel control reachable while the gallery is open. Hide
       // only for screen capture, where the bubble would appear in the screenshot.
-      await FlutterOverlayWindow.resizeOverlay(
-        source == 'capture' ? 1 : 76,
-        source == 'capture' ? 1 : 76,
-        source != 'capture',
-      );
+      if (source != 'capture') {
+        await FlutterOverlayWindow.resizeOverlay(76, 76, true);
+      }
       try {
         final List<String> images;
         if (source == 'capture') {
-          final image = await ScreenCaptureService.captureScreenAsBase64();
+          String? image;
+          try {
+            await FlutterOverlayWindow.setCaptureVisibility(false);
+            image = await ScreenCaptureService.captureScreenAsBase64();
+          } finally {
+            await FlutterOverlayWindow.setCaptureVisibility(true);
+          }
           images = [if (image != null) image];
         } else {
-          images = await ScreenCaptureService.pickImagesAsBase64() ?? [];
+          images = await ScreenCaptureService.pickImagesAsBase64(maxImages: 3) ?? [];
         }
         if (images.isEmpty) return;
         if (images.length > 3) throw StateError('Choose up to 3 images.');
@@ -445,7 +477,7 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
               const Divider(height: 12),
               ElevatedButton.icon(
                 style: Tiki.filled(),
-                onPressed: _handleAnalyze,
+                onPressed: () => _openFeature(_handleAnalyze),
                 icon: const Icon(Icons.auto_awesome, size: 16),
                 label: const Text(
                   'Reply Suggestions',
@@ -455,7 +487,7 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
               const SizedBox(height: 6),
               ElevatedButton.icon(
                 style: Tiki.filled(Tiki.coral),
-                onPressed: _handleMoonchul,
+                onPressed: () => _openFeature(_handleMoonchul),
                 icon: const Icon(Icons.balance, size: 16),
                 label: const Text(
                   'Referee',

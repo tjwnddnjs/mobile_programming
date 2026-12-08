@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/contact_provider.dart';
 import '../services/system_overlay_service.dart';
+import '../services/feature_access.dart';
 import '../ui/tiki_theme.dart';
 import 'contacts_screen.dart';
 import 'analysis_screen.dart';
@@ -29,7 +30,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _isOverlayActive = false;
   bool _changingOverlay = false;
+  bool _startingOverlay = false;
   bool _refreshingOverlay = false;
+  bool _openingFeature = false;
   Timer? _overlayStateTimer;
 
   @override
@@ -77,27 +80,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _setOverlay(bool enabled) async {
     if (_changingOverlay) return;
     final target = context.read<ContactProvider>().activeTarget;
-    setState(() => _changingOverlay = true);
+    setState(() {
+      _changingOverlay = true;
+      _startingOverlay = enabled;
+    });
     try {
       if (enabled) {
         final active =
             await SystemOverlayService.showSystemOverlay(target: target);
         if (mounted) setState(() => _isOverlayActive = active);
+        if (!active && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Overlay permission is required. Allow it and try again.'),
+          ));
+        }
       } else {
         await SystemOverlayService.closeSystemOverlay();
         if (mounted) setState(() => _isOverlayActive = false);
       }
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(
-          error is PlatformException
-              ? '${error.code}: ${error.message ?? 'Overlay operation failed.'}'
-              : error is TimeoutException
-                  ? 'The floating assistant did not respond in time. Close the app and reopen it.'
-                  : enabled
-              ? 'Could not start the floating assistant. Please try again.'
-              : 'Could not stop the floating assistant. Please try again.',
+          enabled
+              ? 'Could not start the floating assistant. Try again, or close and reopen the app.'
+              : 'Could not stop the floating assistant. Try again, or close and reopen the app.',
         )));
       }
     } finally {
@@ -105,6 +112,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         setState(() => _changingOverlay = false);
         await _refreshOverlayState();
       }
+    }
+  }
+
+  Future<void> _openFeature(Widget page) async {
+    if (_openingFeature) return;
+    _openingFeature = true;
+    var acquired = false;
+    try {
+      acquired = await FeatureAccess.acquire();
+      if (!mounted) return;
+      if (!acquired) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Close the analysis in the floating assistant first.'),
+        ));
+        return;
+      }
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    } finally {
+      if (acquired) await FeatureAccess.release();
+      _openingFeature = false;
     }
   }
 
@@ -140,9 +167,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             onChanged: _changingOverlay ? null : _setOverlay,
                           ),
                         ),
-                        const Text(
-                          'Overlay',
-                          style: TextStyle(
+                        if (_changingOverlay)
+                          const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        Text(
+                          _changingOverlay
+                              ? (_startingOverlay ? 'Starting...' : 'Stopping...')
+                              : 'Overlay',
+                          style: const TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w600,
                           ),
@@ -177,24 +212,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       subtitle: 'Analyze and reply',
                       color: Tiki.blue,
                       artwork: const _TeamStickers(),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const AnalysisScreen(),
-                        ),
-                      ),
+                      onTap: () => _openFeature(const AnalysisScreen()),
                     );
                     final moonchul = _FeatureCard(
                       title: 'Referee',
                       subtitle: 'Analyze a conflict',
                       color: Tiki.coral,
                       artwork: const _Sticker('moonchul'),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const MoonchulScreen(),
-                        ),
-                      ),
+                      onTap: () => _openFeature(const MoonchulScreen()),
                     );
                     if (constraints.maxWidth < 320 ||
                         MediaQuery.textScalerOf(context).scale(1) > 1.35) {
@@ -345,7 +370,7 @@ class _FeatureCard extends StatelessWidget {
   final String subtitle;
   final Color color;
   final Widget artwork;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {

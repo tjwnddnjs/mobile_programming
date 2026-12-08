@@ -11,11 +11,14 @@ void main() {
       (tester) async {
     const overlay = MethodChannel('x-slayer/overlay');
     const images = MethodChannel('com.smartchat.ai/screen_capture');
+    const access = MethodChannel('com.smartchat.ai/feature_access');
     final messenger = tester.binding.defaultBinaryMessenger;
     final windowSize = ValueNotifier(const Size(76, 76));
     final pendingImage = Completer<List<String>?>();
     var pickerCalls = 0;
     var cancelCalls = 0;
+    messenger.setMockMethodCallHandler(access, (call) async =>
+        call.method == 'acquire' ? true : null);
     messenger.setMockMethodCallHandler(overlay, (call) async {
       if (call.method == 'resizeOverlay') {
         final args = call.arguments as Map;
@@ -41,6 +44,7 @@ void main() {
     addTearDown(() {
       messenger.setMockMethodCallHandler(overlay, null);
       messenger.setMockMethodCallHandler(images, null);
+      messenger.setMockMethodCallHandler(access, null);
       windowSize.dispose();
     });
     await tester.pumpWidget(MaterialApp(

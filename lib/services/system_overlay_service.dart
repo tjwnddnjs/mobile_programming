@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import '../models/contact_model.dart';
+import 'feature_access.dart';
 
 /// [역할 설명]: 앱을 나갔을 때나 백그라운드, 다른 앱(카카오톡, 인스타그램 등) 위에서도
 /// 플로팅 오버레이 위젯이 계속 떠있도록 Android System Alert Window(WindowManager)를 제어하는 서비스입니다.
@@ -71,6 +72,7 @@ class SystemOverlayService {
       await FlutterOverlayWindow.closeOverlay()
           .timeout(const Duration(seconds: 3));
       await _waitForActive(false);
+      await FeatureAccess.overlayClosed();
     }
   }
 

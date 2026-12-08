@@ -133,6 +133,10 @@ class FlutterOverlayWindow {
     return _res;
   }
 
+  /// Hide or restore the overlay window without stopping its service.
+  static Future<void> setCaptureVisibility(bool visible) =>
+      _overlayChannel.invokeMethod<void>('setCaptureVisibility', {'visible': visible});
+
   /// Update the overlay position in the screen
   ///
   /// `position` the new position of the overlay

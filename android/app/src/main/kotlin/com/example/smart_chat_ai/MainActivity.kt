@@ -20,6 +20,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         ImageBridge.register(flutterEngine, applicationContext)
+        FeatureAccess.register(flutterEngine, false)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.smartchat.ai/overlay_setup")
             .setMethodCallHandler { call, result ->
                 if (call.method == "requestPermission") {
@@ -54,6 +55,7 @@ class MainActivity : FlutterActivity() {
                         .createAndRunEngine(applicationContext, entrypoint)
                     cache.put("myCachedEngine", overlay)
                     ImageBridge.register(overlay, applicationContext)
+                    FeatureAccess.register(overlay, true)
                     registerOverlayClipboard(overlay)
                     result.success(null)
                 } catch (e: Exception) {

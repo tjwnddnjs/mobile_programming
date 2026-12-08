@@ -191,6 +191,15 @@ public class OverlayService extends Service implements View.OnTouchListener {
                 int height = call.argument("height");
                 boolean enableDrag = call.argument("enableDrag");
                 resizeOverlay(width, height, enableDrag, result);
+            } else if (call.method.equals("setCaptureVisibility")) {
+                Boolean visible = call.argument("visible");
+                if (flutterView == null || visible == null) {
+                    result.error("overlay_unavailable", "Overlay window is unavailable.", null);
+                    return;
+                }
+                flutterView.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
+                // Allow the compositor to present the hidden state before capture.
+                new Handler().postDelayed(() -> result.success(null), visible ? 0 : 200);
             }
         });
         overlayMessageChannel.setMessageHandler((message, reply) -> {
@@ -302,8 +311,15 @@ public class OverlayService extends Service implements View.OnTouchListener {
             dragHandles.clear();
             dragGesture = false;
             WindowManager.LayoutParams params = (WindowManager.LayoutParams) flutterView.getLayoutParams();
+            int oldWidth = params.width;
+            int oldHeight = params.height;
+            boolean anchorRight = oldWidth > 0 && params.x + oldWidth / 2 > szWindow.x / 2;
+            boolean anchorBottom = oldHeight > 0 && params.y + oldHeight / 2 > szWindow.y / 2;
             params.width = (width == -1999 || width == -1) ? -1 : dpToPx(width);
             params.height = (height == -1999 || height == -1) ? -1 : dpToPx(height);
+            // Expand toward the inside of the screen from the existing edge.
+            if (anchorRight && params.width > 0) params.x += oldWidth - params.width;
+            if (anchorBottom && params.height > 0) params.y += oldHeight - params.height;
             WindowSetup.enableDrag = enableDrag;
             keepWindowOnScreen(params);
             windowManager.updateViewLayout(flutterView, params);
