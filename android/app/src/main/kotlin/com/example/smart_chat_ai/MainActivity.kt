@@ -16,6 +16,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var overlayPermissionResult: MethodChannel.Result? = null
+    private var configuredOverlayEngine: FlutterEngine? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -40,23 +41,23 @@ class MainActivity : FlutterActivity() {
                     return@setMethodCallHandler
                 }
                 if (call.method != "prepare") { result.notImplemented(); return@setMethodCallHandler }
-                // A stopped service leaves its Dart isolate cached, including pending
-                // picker dialogs and busy state. Each explicit start gets a clean UI.
                 try {
                     val cache = FlutterEngineCache.getInstance()
-                    val previous = cache.get("myCachedEngine")
-                    cache.remove("myCachedEngine")
-                    previous?.destroy()
-                    val entrypoint = DartExecutor.DartEntrypoint(
-                        FlutterInjector.instance().flutterLoader().findAppBundlePath(),
-                        "overlayMain"
-                    )
-                    val overlay = FlutterEngineGroup(applicationContext)
-                        .createAndRunEngine(applicationContext, entrypoint)
-                    cache.put("myCachedEngine", overlay)
-                    ImageBridge.register(overlay, applicationContext)
-                    FeatureAccess.register(overlay, true)
-                    registerOverlayClipboard(overlay)
+                    val overlay = cache.get("myCachedEngine") ?: run {
+                        val entrypoint = DartExecutor.DartEntrypoint(
+                            FlutterInjector.instance().flutterLoader().findAppBundlePath(),
+                            "overlayMain"
+                        )
+                        FlutterEngineGroup(applicationContext)
+                            .createAndRunEngine(applicationContext, entrypoint)
+                            .also { cache.put("myCachedEngine", it) }
+                    }
+                    if (configuredOverlayEngine !== overlay) {
+                        ImageBridge.register(overlay, applicationContext)
+                        FeatureAccess.register(overlay, true)
+                        registerOverlayClipboard(overlay)
+                        configuredOverlayEngine = overlay
+                    }
                     result.success(null)
                 } catch (e: Exception) {
                     result.error("overlay_unavailable", e.message, null)

@@ -115,6 +115,50 @@ class _MoonchulDialogState extends State<MoonchulDialog> {
     }
   }
 
+  Future<void> _captureScreen() async {
+    if (!widget.isSystemOverlay || _loading || _images.length >= _maxImages) {
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    var hidden = false;
+    try {
+      FocusManager.instance.primaryFocus?.unfocus();
+      await FlutterOverlayWindow.updateFlag(OverlayFlag.defaultFlag);
+      await FlutterOverlayWindow.setCaptureVisibility(false);
+      hidden = true;
+      final image = await ScreenCaptureService.captureScreenAsBase64();
+      if (!mounted || image == null) return;
+      base64Decode(image);
+      setState(() {
+        _images.add(image);
+        _result = null;
+        _anonymousResult = null;
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = error is PlatformException
+            ? (error.message ?? 'Could not capture the screen.')
+            : 'Could not capture the screen. Please try again.');
+      }
+    } finally {
+      try {
+        if (hidden) await FlutterOverlayWindow.setCaptureVisibility(true);
+        if (mounted) {
+          await FlutterOverlayWindow.updateFlag(OverlayFlag.focusPointer);
+        }
+      } catch (_) {
+        if (mounted) {
+          setState(() => _error =
+              'Could not restore the floating window. Please reopen it.');
+        }
+      }
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   Future<void> _analyze() async {
     setState(() {
       _loading = true;
@@ -259,6 +303,14 @@ class _MoonchulDialogState extends State<MoonchulDialog> {
                         _images.isEmpty ? 'Choose images' : 'Add more images',
                       ),
                     ),
+                    if (widget.isSystemOverlay)
+                      OutlinedButton.icon(
+                        onPressed: _loading || _images.length >= _maxImages
+                            ? null
+                            : _captureScreen,
+                        icon: const Icon(Icons.screenshot),
+                        label: const Text('Capture screen'),
+                      ),
                     if (_images.isNotEmpty)
                       SizedBox(
                         height: 140,
