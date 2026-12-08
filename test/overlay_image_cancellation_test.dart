@@ -92,4 +92,65 @@ void main() {
     expect(find.text('Reply Suggestions'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('restarting closes the previous image-selection dialog',
+      (tester) async {
+    const overlay = MethodChannel('x-slayer/overlay');
+    const access = MethodChannel('com.smartchat.ai/feature_access');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final windowSize = ValueNotifier(const Size(76, 76));
+    messenger.setMockMethodCallHandler(access, (call) async =>
+        call.method == 'acquire' ? true : null);
+    messenger.setMockMethodCallHandler(overlay, (call) async {
+      if (call.method == 'resizeOverlay') {
+        final args = call.arguments as Map;
+        windowSize.value = Size(
+          (args['width'] as int).toDouble(),
+          (args['height'] as int).toDouble(),
+        );
+      }
+      return true;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(overlay, null);
+      messenger.setMockMethodCallHandler(access, null);
+      windowSize.dispose();
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: Center(
+        child: ValueListenableBuilder<Size>(
+          valueListenable: windowSize,
+          builder: (_, size, child) => SizedBox(
+            width: size.width,
+            height: size.height,
+            child: child,
+          ),
+          child: const SystemOverlayFloatingUI(),
+        ),
+      ),
+    ));
+    await tester.tap(find.byIcon(Icons.chat_bubble_outline));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reply Suggestions'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Choose a conversation image'), findsOneWidget);
+
+    // The platform creates a new small window and sends a fresh start event.
+    windowSize.value = const Size(76, 76);
+    unawaited(messenger.handlePlatformMessage(
+      'x-slayer/overlay_messenger',
+      const JSONMessageCodec().encodeMessage({'action': 'start'}),
+      null,
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Choose a conversation image'), findsNothing);
+    expect(find.byIcon(Icons.chat_bubble_outline), findsOneWidget);
+    expect(windowSize.value, const Size(76, 76));
+    await tester.tap(find.byIcon(Icons.chat_bubble_outline));
+    await tester.pumpAndSettle();
+    expect(find.text('Reply Suggestions'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

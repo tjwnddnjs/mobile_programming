@@ -48,6 +48,7 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
   bool _busy = false;
   bool _openingFeature = false;
   bool _returnToMenu = false;
+  int _session = 0;
   String _stage = 'Preparing images';
   int _elapsed = 0;
   Timer? _timer;
@@ -60,22 +61,30 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
     super.initState();
     // 메인 앱으로부터 전달받은 타겟 상대방 정보 수신
     _subscription = FlutterOverlayWindow.overlayListener.listen((event) {
-      if (!mounted || _busy) return;
+      if (!mounted) return;
       if (event != null) {
         try {
           final map = event is String ? json.decode(event) : event;
           if (map is! Map) return;
           if (map['action'] == 'start') {
+            _session++;
+            _timer?.cancel();
             Navigator.of(context).popUntil((route) => route.isFirst);
             final target = map['target'];
             setState(() {
               _isExpanded = false;
+              _busy = false;
+              _openingFeature = false;
+              _returnToMenu = false;
+              _stage = 'Preparing images';
+              _elapsed = 0;
               _targetContact = target is Map
                   ? ContactModel.fromMap(Map<String, dynamic>.from(target))
                   : null;
             });
             return;
           }
+          if (_busy) return;
           setState(() {
             _targetContact =
                 ContactModel.fromMap(Map<String, dynamic>.from(map));
@@ -89,29 +98,35 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
   /// 창 크기 복원도 작업이 끝난 뒤에만 수행하여 중복 호출 간 충돌을 막습니다.
   Future<void> _handleAnalyze() async {
     if (_busy) return;
+    final session = _session;
     setState(() {
       _busy = true;
       _returnToMenu = false;
       _stage = 'Preparing images';
       _elapsed = 0;
     });
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _elapsed++);
+    final timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && session == _session) setState(() => _elapsed++);
     });
+    _timer = timer;
     try {
-      await _runAnalyze();
+      await _runAnalyze(session);
     } finally {
-      _timer?.cancel();
-      try {
-        await FlutterOverlayWindow.updateFlag(OverlayFlag.defaultFlag);
-        await FlutterOverlayWindow.resizeOverlay(
-            _returnToMenu ? 260 : 76, _returnToMenu ? 270 : 76, true);
-      } finally {
-        if (mounted) {
-          setState(() {
-            _busy = false;
-            _isExpanded = _returnToMenu;
-          });
+      timer.cancel();
+      if (mounted && session == _session) {
+        try {
+          await FlutterOverlayWindow.updateFlag(OverlayFlag.defaultFlag);
+          if (session == _session) {
+            await FlutterOverlayWindow.resizeOverlay(
+                _returnToMenu ? 260 : 76, _returnToMenu ? 270 : 76, true);
+          }
+        } finally {
+          if (mounted && session == _session) {
+            setState(() {
+              _busy = false;
+              _isExpanded = _returnToMenu;
+            });
+          }
         }
       }
     }
@@ -119,11 +134,12 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
 
   Future<void> _openFeature(Future<void> Function() open) async {
     if (_busy || _openingFeature) return;
+    final session = _session;
     _openingFeature = true;
     var acquired = false;
     try {
       acquired = await FeatureAccess.acquire();
-      if (!mounted) return;
+      if (!mounted || session != _session) return;
       if (!acquired) {
         await showDialog<void>(
           context: context,
@@ -138,8 +154,10 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
       }
       await open();
     } finally {
-      if (acquired) await FeatureAccess.release();
-      _openingFeature = false;
+      if (session == _session) {
+        if (acquired) await FeatureAccess.release();
+        _openingFeature = false;
+      }
     }
   }
 
@@ -150,11 +168,11 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
     super.dispose();
   }
 
-  Future<void> _runAnalyze() async {
-    while (mounted) {
+  Future<void> _runAnalyze(int session) async {
+    while (mounted && session == _session) {
       setState(() => _isExpanded = false);
       await FlutterOverlayWindow.resizeOverlay(340, 520, false);
-      if (!mounted) return;
+      if (!mounted || session != _session) return;
       final source = await showDialog<String>(
         context: context,
         barrierColor: Colors.transparent,
@@ -180,6 +198,7 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
           ]),
         ),
       );
+      if (!mounted || session != _session) return;
       if (source == 'back') {
         _returnToMenu = true;
         return;
@@ -192,6 +211,7 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
       // only for screen capture, where the bubble would appear in the screenshot.
       if (source != 'capture') {
         await FlutterOverlayWindow.resizeOverlay(76, 76, true);
+        if (!mounted || session != _session) return;
       }
       try {
         final List<String> images;
@@ -199,26 +219,29 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
           String? image;
           try {
             await FlutterOverlayWindow.setCaptureVisibility(false);
+            if (!mounted || session != _session) return;
             image = await ScreenCaptureService.captureScreenAsBase64();
           } finally {
-            await FlutterOverlayWindow.setCaptureVisibility(true);
+            if (session == _session) {
+              await FlutterOverlayWindow.setCaptureVisibility(true);
+            }
           }
           images = [if (image != null) image];
         } else {
           images = await ScreenCaptureService.pickImagesAsBase64(maxImages: 3) ?? [];
         }
-        if (images.isEmpty) return;
+        if (!mounted || session != _session || images.isEmpty) return;
         if (images.length > 3) throw StateError('Choose up to 3 images.');
         await FlutterOverlayWindow.resizeOverlay(340, 520, false);
-        if (!mounted) return;
+        if (!mounted || session != _session) return;
         await FlutterOverlayWindow.updateFlag(OverlayFlag.focusPointer);
-        if (!mounted) return;
+        if (!mounted || session != _session) return;
         final storage = StorageService();
         final user = await storage.getCurrentUser(refresh: true);
         final contacts = await storage.getContacts();
         var selected =
             contacts.where((c) => c.id == _targetContact?.id).firstOrNull;
-        if (!mounted) return;
+        if (!mounted || session != _session) return;
         final instructions = await showReplyPreview(
           context,
           contacts: contacts,
@@ -229,8 +252,9 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
           barrierColor: Colors.transparent,
           isSystemOverlay: true,
         );
+        if (!mounted || session != _session) return;
         await FlutterOverlayWindow.updateFlag(OverlayFlag.defaultFlag);
-        if (!mounted) return;
+        if (!mounted || session != _session) return;
         if (instructions == null) continue;
         setState(() {
           _stage = 'Analyzing the conversation';
@@ -243,7 +267,7 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
           user: user,
           additionalInstructions: instructions,
         );
-        if (!mounted) return;
+        if (!mounted || session != _session) return;
         setState(() => _stage = 'Analysis complete');
         await showDialog<void>(
           context: context,
@@ -255,9 +279,9 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
           ),
         );
       } catch (error) {
-        if (!mounted) return;
+        if (!mounted || session != _session) return;
         await FlutterOverlayWindow.resizeOverlay(340, 520, false);
-        if (!mounted) return;
+        if (!mounted || session != _session) return;
         await showDialog(
             context: context,
             barrierColor: Colors.transparent,
@@ -283,6 +307,7 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
   // 2. 문철 실행 (과실 분석)
   Future<void> _handleMoonchul() async {
     if (_busy) return;
+    final session = _session;
     setState(() {
       _isExpanded = false;
       _busy = true;
@@ -292,9 +317,11 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
     try {
       final user = await StorageService().getCurrentUser(refresh: true);
       final contacts = await StorageService().getContacts();
+      if (!mounted || session != _session) return;
       await FlutterOverlayWindow.resizeOverlay(340, 620, false);
+      if (!mounted || session != _session) return;
       await FlutterOverlayWindow.updateFlag(OverlayFlag.focusPointer);
-      if (!mounted) return;
+      if (!mounted || session != _session) return;
       await showDialog<void>(
         context: context,
         barrierColor: Colors.transparent,
@@ -308,15 +335,19 @@ class _SystemOverlayFloatingUIState extends State<SystemOverlayFloatingUI> {
         ),
       );
     } finally {
-      try {
-        await FlutterOverlayWindow.updateFlag(OverlayFlag.defaultFlag);
-        await FlutterOverlayWindow.resizeOverlay(260, 270, true);
-      } finally {
-        if (mounted) {
-          setState(() {
-            _busy = false;
-            _isExpanded = true;
-          });
+      if (mounted && session == _session) {
+        try {
+          await FlutterOverlayWindow.updateFlag(OverlayFlag.defaultFlag);
+          if (session == _session) {
+            await FlutterOverlayWindow.resizeOverlay(260, 270, true);
+          }
+        } finally {
+          if (mounted && session == _session) {
+            setState(() {
+              _busy = false;
+              _isExpanded = true;
+            });
+          }
         }
       }
     }
